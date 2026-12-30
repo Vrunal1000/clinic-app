@@ -76,7 +76,7 @@ async def establishment(id: UUID, db: Db, user: Actor) -> EstablishmentRead:
 @router.patch("/{id}")
 async def update(id: UUID, data: EstablishmentPatch, db: Db, user: Actor) -> EstablishmentRead:
     platform_fields = {"subscription_tier", "is_active"}
-    if user.role == "staff" or (
+    if user.role not in {"clinic_owner", "superadmin"} or (
         user.role == "clinic_owner" and data.model_fields_set & platform_fields
     ):
         raise HTTPException(403, "Insufficient permissions")

@@ -79,7 +79,8 @@ class User(Record, Base):
         sa.CheckConstraint("email = lower(trim(email))"),
         sa.CheckConstraint(
             "(role='superadmin' AND establishment_id IS NULL) OR "
-            "(role IN ('clinic_owner','staff') AND establishment_id IS NOT NULL)"
+            "(role IN ('clinic_owner','clinic_admin','staff') AND establishment_id IS NOT NULL)",
+            name="users_check",
         ),
     )
 
@@ -104,6 +105,7 @@ class Practitioner(Owned, Base):
 class TariffVersion(Owned, Base):
     __tablename__ = "tariff_versions"
     version: Mapped[int]
+    revision: Mapped[int] = mapped_column(sa.BigInteger, server_default="0")
     status: Mapped[str] = mapped_column(server_default="draft")
     published_at: Mapped[datetime | None]
     __table_args__ = (
@@ -117,6 +119,7 @@ class TariffVersion(Owned, Base):
             postgresql_where=sa.text("status IN ('draft','published')"),
         ),
         sa.CheckConstraint("version > 0 AND status IN ('draft','published','superseded')"),
+        sa.CheckConstraint("revision >= 0", name="nonnegative_revision"),
         sa.CheckConstraint("(status = 'draft') = (published_at IS NULL)"),
     )
 

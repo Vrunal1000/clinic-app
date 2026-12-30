@@ -77,7 +77,10 @@ async def test_database_enforces_boundaries(database, billing):
         )
         assert (
             await db.fetchval(
-                "SELECT count(*) FROM pg_class WHERE relnamespace='public'::regnamespace AND relforcerowsecurity AND relrowsecurity"
+                """SELECT count(*) FROM pg_class WHERE relnamespace='public'::regnamespace
+                   AND relforcerowsecurity AND relrowsecurity AND relname IN (
+                   'users','establishments','practitioners','tariff_versions','tariff_items',
+                   'bills','bill_items','audit_log')"""
             )
             == 8
         )
@@ -138,6 +141,102 @@ async def test_concurrent_invoice_numbers(database, billing):
             await db.close()
 
     assert sorted(await asyncio.gather(issue(), issue())) == [1, 2]
+
+
+async def test_tariff_manager_does_not_inherit_owner_rights(database, billing):
+    tenant, owner, version, _ = billing
+    setup = await connect(database[1])
+    email = f"{uuid4()}@example.test"
+    try:
+        actor = await setup.fetchval(
+            """INSERT INTO users(email,hashed_password,full_name,role,establishment_id)
+               VALUES ($1,'unused','Admin','staff',$2) RETURNING id""",
+            email,
+            tenant,
+        )
+    finally:
+        await setup.close()
+    db = await connect(database[0])
+    try:
+        async with db.transaction():
+            await scope(db, tenant, owner)
+            assert await db.fetchval("SELECT clinic.set_tariff_admin($1,$2,true)", tenant, email)
+            await scope(db, tenant, actor)
+            assert not await db.fetchval("SELECT clinic.member($1,true)", tenant)
+            assert await db.fetchval("SELECT clinic.tariff_manager($1)", tenant)
+            assert not await db.fetchval("SELECT clinic.tariff_manager($1)", uuid4())
+            assert await db.execute("UPDATE establishments SET name_en='Denied'") == "UPDATE 0"
+            for query, args in (
+                ("SELECT clinic.set_tariff_admin($1,$2,false)", (tenant, email)),
+                ("SELECT clinic.lock_draft($1)", (uuid4(),)),
+                ("UPDATE tariff_versions SET revision=1", ()),
+                ("UPDATE users SET role='clinic_owner'", ()),
+                (
+                    "INSERT INTO bills(establishment_id,version_id,patient_name) VALUES($1,$2,'X')",
+                    (tenant, version),
+                ),
+            ):
+                with pytest.raises(asyncpg.InsufficientPrivilegeError):
+                    async with db.transaction():
+                        await db.execute(query, *args)
+            locked = await db.fetchval("SELECT clinic.lock_draft($1)", tenant)
+            revision = await db.fetchval("SELECT revision FROM tariff_versions WHERE id=$1", locked)
+            assert (
+                await db.fetchval("SELECT clinic.publish($1,$2,$3)", tenant, locked, revision) == 2
+            )
+            await scope(db, tenant, owner)
+            assert await db.fetchval("SELECT clinic.set_tariff_admin($1,$2,false)", tenant, email)
+            await scope(db, tenant, actor)
+            assert not await db.fetchval("SELECT clinic.tariff_manager($1)", tenant)
+            with pytest.raises(asyncpg.InsufficientPrivilegeError):
+                async with db.transaction():
+                    await db.execute("SELECT clinic.publish($1,$2,$3)", tenant, locked, revision)
+    finally:
+        await db.close()
+
+
+async def test_edit_invalidates_waiting_publication(database, billing):
+    tenant, actor, _, _ = billing
+    editor = await connect(database[0])
+    publisher = await connect(database[0])
+    try:
+        async with editor.transaction():
+            await scope(editor, tenant, actor)
+            locked = await editor.fetchval("SELECT clinic.lock_draft($1)", tenant)
+            revision = await editor.fetchval(
+                "SELECT revision FROM tariff_versions WHERE id=$1", locked
+            )
+            await editor.execute(
+                "UPDATE tariff_items SET standard_rate_paise=51000 WHERE version_id=$1", locked
+            )
+
+            async def publish():
+                async with publisher.transaction():
+                    await scope(publisher, tenant, actor)
+                    return await publisher.fetchval(
+                        "SELECT clinic.publish($1,$2,$3)", tenant, locked, revision
+                    )
+
+            pending = asyncio.create_task(publish())
+            async with asyncio.timeout(10):
+                while not await editor.fetchval(
+                    "SELECT pg_backend_pid()=ANY(pg_blocking_pids($1))", publisher.get_server_pid()
+                ):
+                    if pending.done():
+                        await pending
+                        pytest.fail("Publication did not wait for the draft")
+        assert await pending is None
+        async with editor.transaction():
+            await scope(editor, tenant, actor)
+            assert (
+                await editor.fetchval(
+                    "SELECT revision FROM tariff_versions WHERE id=$1 AND status='draft'", locked
+                )
+                == revision + 1
+            )
+    finally:
+        await editor.close()
+        await publisher.close()
 
 
 async def test_cancelled_invoice_has_only_one_replacement(database, billing):

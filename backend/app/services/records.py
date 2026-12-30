@@ -3,11 +3,11 @@ from uuid import UUID
 
 from fastapi import HTTPException, Query
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import select, text
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import TariffVersion
-from app.schemas import Page
+from app.schemas import Page, TariffPublish
 
 Limit = Annotated[int, Query(ge=1, le=100)]
 
@@ -49,16 +49,31 @@ def assign(row, data: dict):
         setattr(row, field, value)
 
 
+STALE_DRAFT = "Draft changed. Refresh and compare the latest rates before trying again."
+
+
+async def lock_draft(db: AsyncSession, tenant: UUID) -> TariffVersion:
+    """Lock before reading items; refresh the revision after any wait on another editor."""
+    locked = await db.scalar(text("SELECT clinic.lock_draft(:tenant)"), {"tenant": tenant})
+    if locked is None:
+        raise HTTPException(409, STALE_DRAFT)
+    draft = await db.get(TariffVersion, locked, populate_existing=True)
+    if draft is None or draft.establishment_id != tenant or draft.status != "draft":
+        raise HTTPException(409, STALE_DRAFT)
+    return draft
+
+
 async def draft_id(db: AsyncSession, tenant: UUID) -> UUID:
+    return (await lock_draft(db, tenant)).id
+
+
+async def publish(db: AsyncSession, tenant: UUID, expected: TariffPublish | None = None) -> int:
+    if expected is None:  # Internal demo seeding only; the HTTP body is required.
+        return await db.scalar(text("SELECT clinic.publish(:tenant)"), {"tenant": tenant})
     version = await db.scalar(
-        select(TariffVersion.id).where(
-            TariffVersion.establishment_id == tenant, TariffVersion.status == "draft"
-        )
+        text("SELECT clinic.publish(:tenant,:draft_id,:revision)"),
+        {"tenant": tenant, **expected.model_dump()},
     )
     if version is None:
-        raise HTTPException(409, "No editable draft")
+        raise HTTPException(409, STALE_DRAFT)
     return version
-
-
-async def publish(db: AsyncSession, tenant: UUID) -> int:
-    return await db.scalar(text("SELECT clinic.publish(:tenant)"), {"tenant": tenant})

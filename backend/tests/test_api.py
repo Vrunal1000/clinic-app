@@ -1,5 +1,7 @@
+import asyncio
 from uuid import uuid4
 
+import asyncpg
 import pytest
 
 
@@ -17,6 +19,24 @@ async def demo(database):
     for _ in range(2):
         await seed(database[1], password)
     return password
+
+
+@pytest.fixture
+async def db(database):
+    conn = await asyncpg.connect(database[1].replace("postgresql+asyncpg:", "postgresql:"))
+    try:
+        yield conn
+    finally:
+        await conn.close()
+
+
+async def draft_state(db, tenant):
+    row = await db.fetchrow(
+        """SELECT id,revision FROM tariff_versions
+           WHERE establishment_id=$1 AND status='draft'""",
+        tenant,
+    )
+    return {"draft_id": str(row["id"]), "revision": row["revision"]}
 
 
 async def test_public(client, demo):
@@ -41,7 +61,7 @@ async def test_public(client, demo):
         assert (await resolve(host)).status_code == 404
 
 
-async def test_tenant_scopes(client, demo):
+async def test_tenant_scopes(client, demo, db):
     assert (await client.get("practitioners")).status_code == 401
     owner = await login(client, "owner@deshmukh.test", demo)
     staff = await login(client, "staff@deshmukh.test", demo)
@@ -67,6 +87,11 @@ async def test_tenant_scopes(client, demo):
     assert result.status_code == 201, result.text
     other_id = result.json()["id"]
     second = await login(client, other["owner_email"], demo)
+    assert (
+        await client.patch(
+            "tariff-admin", headers=second, json={"email": info["email"], "enabled": True}
+        )
+    ).status_code == 404
     assert (await client.get("establishments/" + other_id, headers=owner)).status_code == 404
     doctors = (await client.get("practitioners", headers=staff)).json()["items"]
     rates = (await client.get("tariff-items", headers=owner)).json()["items"]
@@ -87,16 +112,97 @@ async def test_tenant_scopes(client, demo):
     }
     created = await client.post("tariff-items", headers=second, json=item)
     assert created.status_code == 201, created.text
-    assert (await client.post("tariff-versions/publish", headers=second)).status_code == 422
+    url = "tariff-versions/publish"
+    assert (await client.post(url, headers=second)).status_code == 422
+    first = await draft_state(db, other_id)
+    assert first == {"draft_id": created.json()["version_id"], "revision": 1}
+    result = await client.post(url, headers=second, json=first)
+    assert result.status_code == 422 and result.json()["error"]["code"] == "TRANSLATION_MISSING"
     response = await client.patch(
         "tariff-items/" + created.json()["id"],
         headers=second,
         json={"name_mr": "भेट", "name_hi": "मुलाकात"},
     )
     assert response.status_code == 200, response.text
-    assert (await client.post("tariff-versions/publish", headers=second)).json()["version"] == 1
+    current = await draft_state(db, other_id)
+    assert current == first | {"revision": 2}
+    for headers, state in ((second, first), (owner, current)):
+        result = await client.post(url, headers=headers, json=state)
+        assert result.status_code == 409 and "refresh" in result.text.lower()
+    assert await draft_state(db, other_id) == current
+    results = await asyncio.gather(
+        *(client.post(url, headers=second, json=current) for _ in range(2))
+    )
+    assert [r.json() for r in results] == [{"version": 1}, {"version": 1}]
+    assert (await client.post(url, headers=second, json=first)).status_code == 409
+    next_draft = await draft_state(db, other_id)
+    assert next_draft["draft_id"] != current["draft_id"]
+    assert (await client.post(url, headers=second, json=next_draft)).json() == {"version": 2}
+    assert (await client.post(url, headers=second, json=current)).json() == {"version": 1}
+    assert (
+        await db.fetchval(
+            "SELECT max(version) FROM tariff_versions WHERE establishment_id=$1", other_id
+        )
+        == 3
+    )
     assert (await client.delete("establishments/" + other_id, headers=platform)).status_code == 204
     assert (await client.get("practitioners", headers=second)).status_code == 401
+
+
+async def test_tariff_admin_only_manages_rates(client, demo, db):
+    owner = await login(client, "owner@deshmukh.test", demo)
+    platform = await login(client, "admin@platform.test", demo)
+    staff = await login(client, "staff@deshmukh.test", demo)
+    me = (await client.get("auth/me", headers=staff)).json()
+    tenant = me["establishment_id"]
+    owner_id = (await client.get("auth/me", headers=owner)).json()["id"]
+    change = {"email": me["email"].upper(), "enabled": True}
+    for actor in (staff, platform):
+        assert (await client.patch("tariff-admin", headers=actor, json=change)).status_code == 403
+    for email in ("owner@deshmukh.test", "admin@platform.test"):
+        assert (
+            await client.patch("tariff-admin", headers=owner, json=change | {"email": email})
+        ).status_code == 404
+    try:
+        for _ in range(2):
+            result = await client.patch("tariff-admin", headers=owner, json=change)
+            assert result.status_code == 200, result.text
+        assert (await client.get("auth/me", headers=staff)).json()["role"] == "clinic_admin"
+        assert (await client.patch("tariff-admin", headers=staff, json=change)).status_code == 403
+        assert (
+            await client.patch("establishments/" + tenant, headers=staff, json={"name_en": "Other"})
+        ).status_code == 403
+        assert (
+            await client.delete("practitioners/" + str(uuid4()), headers=staff)
+        ).status_code == 403
+        before = await draft_state(db, tenant)
+        item = {
+            "code": "ADMIN",
+            "category": "consultation",
+            "name_en": "Temporary",
+            "standard_rate_inr": "10.50",
+        }
+        created = await client.post("tariff-items", headers=staff, json=item)
+        assert created.status_code == 201, created.text
+        path = "tariff-items/" + created.json()["id"]
+        assert (await client.post("tariff-items", headers=staff, json=item)).status_code == 409
+        assert (await client.delete(path, headers=staff)).status_code == 204
+        assert await draft_state(db, tenant) == before | {"revision": before["revision"] + 2}
+    finally:
+        result = await client.patch("tariff-admin", headers=owner, json=change | {"enabled": False})
+    assert result.status_code == 200
+    assert (await client.get("auth/me", headers=staff)).json()["role"] == "staff"
+    assert (await client.delete(path, headers=staff)).status_code == 403
+    assert (
+        await db.fetchval(
+            """SELECT count(*) FROM audit_log WHERE actor_id=$1 AND establishment_id=$2
+           AND entity_id=$3 AND entity='users' AND action='UPDATE'""",
+            owner_id,
+            tenant,
+            me["id"],
+        )
+        == 2
+    )
 
 
 async def test_domain_lifecycle_and_archival(client, demo, monkeypatch):
@@ -189,8 +295,6 @@ async def test_error_contract(client):
 
 async def test_login_budget_is_per_account_not_next_server(client, demo, database):
     import hashlib
-
-    import asyncpg
 
     # Simulate a busy Next.js gateway without creating 120 accounts.
     conn = await asyncpg.connect(database[1].replace("postgresql+asyncpg:", "postgresql:"))

@@ -15,7 +15,7 @@ from pydantic import (
 
 from app.services.hosts import RESERVED
 
-Role = Literal["superadmin", "clinic_owner", "staff"]
+Role = Literal["superadmin", "clinic_owner", "clinic_admin", "staff"]
 Tier = Literal["starter", "practice", "hospital"]
 Text = Annotated[str, Field(min_length=1, max_length=200)]
 Email = Annotated[str, Field(min_length=10, max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")]
@@ -143,6 +143,16 @@ class PractitionerWrite(PublicPractitioner):
 class PractitionerRead(PractitionerWrite):
     id: UUID
     establishment_id: UUID
+
+
+class TariffAdminChange(Input):
+    email: Email
+    enabled: bool = Field(strict=True)
+
+
+class TariffPublish(Input):
+    draft_id: UUID
+    revision: int = Field(strict=True, ge=0, le=2**63 - 1)
 
 
 class PublicTariff(Input):

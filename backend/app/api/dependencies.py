@@ -62,6 +62,15 @@ def require_owner(user: Actor, tenant: Tenant) -> UUID:
 Owner = Annotated[UUID, Depends(require_owner)]
 
 
+def require_tariff_manager(user: Actor, tenant: Tenant) -> UUID:
+    if user.role not in {"clinic_owner", "clinic_admin"}:
+        raise HTTPException(403, "Tariff manager access required")
+    return tenant
+
+
+TariffManager = Annotated[UUID, Depends(require_tariff_manager)]
+
+
 def require_platform(user: Actor):
     if user.role != "superadmin":
         raise HTTPException(403, "Platform access required")
