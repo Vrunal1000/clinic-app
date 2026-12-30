@@ -1,0 +1,28 @@
+.sheet { margin: 0 auto; background: #fff; color: #000; line-height: 1.45; }
+.sheet h1 { font-size: 1.6em; font-weight: 600; }
+.sheet h2 { font-size: 1.2em; font-weight: 600; margin: 0.8em 0 0.4em; }
+.sheet .letterhead { border-bottom: 2px solid #000; padding-bottom: 0.6em; margin-bottom: 0.8em; }
+.sheet table { width: 100%; border-collapse: collapse; margin: 0.8em 0; }
+.sheet thead { display: table-header-group; }
+.sheet tr { break-inside: avoid; }
+.sheet th, .sheet td { border-bottom: 1px solid #888; padding: 0.4em 0.5em 0.4em 0; text-align: left; vertical-align: top; }
+.sheet .n { text-align: right; white-space: nowrap; }
+.sheet small { display: block; font-size: 0.8em; }
+.sheet .totals { text-align: right; break-inside: avoid; }
+.sheet .stamp { border: 3px solid #000; padding: 0.3em; margin: 0.5em 0; text-align: center; font-weight: 600; }
+.sheet .consent { margin-top: 1.5em; break-inside: avoid; }
+.sheet .consent p { margin-bottom: 0.6em; }
+.sheet .sign { margin-top: 2.5em; }
+.sheet footer { margin-top: 1em; font-size: 0.85em; }
+.sheet .qr { display: flex; gap: 1em; align-items: center; break-inside: avoid; margin-top: 1em; }
+.sheet .qr img { width: 32mm; height: 32mm; }
+.sheet .columns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5em; }
+.sheet ol { list-style: decimal; padding-left: 1.4em; }
+.sheet li { margin-bottom: 0.45em; }
+.sheet.a4 { width: 186mm; font-size: 11pt; }
+.sheet.a4.rights { font-size: 9.5pt; }
+.sheet.a3 { width: 273mm; font-size: 16pt; }
+.sheet.a3.rights { font-size: 14.5pt; }
+.sheet.thermal { width: 72mm; font-size: 8.5pt; }
+.sheet.thermal h1 { font-size: 1.3em; }
+@media print { .no-print { display: none; } }

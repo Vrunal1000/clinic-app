@@ -136,22 +136,23 @@ Systems: Allopathy, Ayurveda, Homoeopathy, Unani and Siddha are named in s.2(1)(
 
 Agencies already sell one-off sites with trilingual rates, council numbers, the charter and WhatsApp booking (for example, [Imborn Digital's video](https://www.youtube.com/shorts/1pwJO7fT9J0)). Those features are our baseline. The monthly value is capped billing, consent records, synchronised posters and reminders.
 
-Plans: Starter (website), Practice (adds billing and wall charts), Hospital (adds higher limits). Plans are activated manually in v1.
+Plans: Starter (website and posters), Practice and Hospital (add bills and estimates). Practice and Hospital differ only in price in v1. Plans are activated manually.
 
 ## 9. Technical design
 
-Next.js App Router, strict TypeScript, Tailwind CSS, shadcn/ui, next-intl, Zod, Supabase (Postgres, Auth, Storage), Chromium PDF rendering with bundled Devanagari fonts, Vitest, pgTAP and Playwright.
+Next.js App Router, strict TypeScript, Tailwind CSS, shadcn/ui, a typed translation dictionary, Zod, Supabase (Postgres, Auth, Storage), Chromium PDF rendering with bundled Devanagari fonts, Vitest, pgTAP and Playwright.
 
 ```text
 docs/legislation/                  Bill versions
-messages/{en,mr,hi}.json
 src/proxy.ts                       host routing
+src/app/marketing/                 product page
 src/app/sites/[host]/[locale]/     storefront
-src/app/dashboard/[tenant]/        staff app
-src/app/print/                     bill, estimate, wall chart
-src/app/api/                       pdf, health, cron
-src/features/                      domain modules
-src/lib/                           supabase, pdf, domains, audit, env
+src/app/dashboard/t/[slug]/        staff app
+src/app/dashboard/print/           bill, estimate, posters
+src/app/dashboard/pdf/             PDF downloads
+src/app/api/                       health, cron
+src/features/                      domain modules and translations
+src/lib/                           supabase, pdf, domains, env
 supabase/{migrations,tests}/       schema, RLS and database tests
 e2e/
 ```
