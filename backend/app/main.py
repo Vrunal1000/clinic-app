@@ -5,6 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -25,16 +26,29 @@ CODES = {
 }
 
 
+class ErrorDetail(BaseModel):
+    code: str
+    message: str
+    request_id: str
+
+
+class ErrorResponse(BaseModel):
+    error: ErrorDetail
+
+
+def errors(*statuses: int):
+    return {status: {"model": ErrorResponse, "description": CODES[status]} for status in statuses}
+
+
 def error(request, status, message, code=None):
+    detail = ErrorDetail(
+        code=code or CODES.get(status, "REQUEST_FAILED"),
+        message=message,
+        request_id=request.state.request_id,
+    )
     return JSONResponse(
         status_code=status,
-        content={
-            "error": {
-                "code": code or CODES.get(status, "REQUEST_FAILED"),
-                "message": message,
-                "request_id": request.state.request_id,
-            }
-        },
+        content=ErrorResponse(error=detail).model_dump(),
         headers={"WWW-Authenticate": "Bearer"} if status == 401 else None,
     )
 
@@ -73,8 +87,9 @@ def create_app(database_url: str = settings.database_url) -> FastAPI:
             and origin
             and origin != settings.staff_origin
         ):
-            return error(request, 403, "Origin not allowed")
-        response = await call_next(request)
+            response = error(request, 403, "Origin not allowed")
+        else:
+            response = await call_next(request)
         response.headers["X-Request-Id"] = request.state.request_id
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Cache-Control"] = "no-store"
@@ -111,13 +126,17 @@ def create_app(database_url: str = settings.database_url) -> FastAPI:
     async def health():
         return {"status": "ok"}
 
-    @app.get("/api/v1/health")
+    @app.get("/api/v1/health", responses=errors(503))
     async def ready(db: Db):
         await db.execute(text("SELECT 1 FROM establishments LIMIT 0"))
         return {"status": "ready"}
 
-    for module in (auth, public, establishments, practitioners, tariffs):
-        app.include_router(module.router, prefix="/api/v1")
+    app.include_router(public.router, prefix="/api/v1", responses=errors(404, 422, 503))
+    app.include_router(auth.router, prefix="/api/v1", responses=errors(401, 403, 422, 429, 503))
+    for module in (establishments, practitioners, tariffs):
+        app.include_router(
+            module.router, prefix="/api/v1", responses=errors(401, 403, 404, 409, 422, 503)
+        )
     return app
 
 

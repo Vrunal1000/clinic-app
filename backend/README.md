@@ -44,7 +44,10 @@ Compose initialization only runs on a fresh volume. `docker compose down` preser
 - `POST /api/v1/auth/login` accepts JSON `email` and `password`. Use the returned
   short-lived bearer token for `/api/v1/auth/me` and private APIs. Never send tokens
   to clinic hosts. Credentials are hashed with Argon2id. Sign-out drops the host-only
-  cookie; a previously issued JWT expires after 15 minutes by default.
+  cookie; a previously issued JWT expires after 15 minutes by default. Login permits
+  ten failed or in-flight attempts per normalized email in five minutes. Successful
+  checks release their reservation. Enforce client-IP quotas at the trusted ingress
+  before Next.js; FastAPI sees a shared frontend peer, not individual browsers.
 - A platform superadmin provisions an establishment with its first owner via
   `POST /api/v1/establishments`, manages tier and activation, and cannot use clinic
   data routes. Owner and staff accounts belong to exactly one clinic. Staff have read
@@ -57,7 +60,9 @@ Compose initialization only runs on a fresh volume. `docker compose down` preser
 - `POST /api/v1/tariff-versions/publish` freezes the draft and creates the next one.
   Refresh item IDs after publishing. The database stores integer paise; use decimal
   strings for `*_inr` on the wire. Published standard rate is the hard cap. Optional
-  bounds are staff metadata. The bill tables are a foundation, not a billing API:
+  bounds are staff metadata. A cancelled invoice has at most one replacement, including
+  drafts. For a subsequent correction, cancel and replace the latest invoice in that chain.
+  The bill tables are a foundation, not a billing API:
   unlisted charges and consent overrides are disabled pending a full estimate workflow.
 
 ## Checks

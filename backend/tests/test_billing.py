@@ -140,6 +140,31 @@ async def test_concurrent_invoice_numbers(database, billing):
     assert sorted(await asyncio.gather(issue(), issue())) == [1, 2]
 
 
+async def test_cancelled_invoice_has_only_one_replacement(database, billing):
+    tenant, actor, version, item = billing
+    db = await connect(database[0])
+    try:
+        async with db.transaction():
+            await scope(db, tenant, actor)
+            original = await draft(db, tenant, version)
+            await db.fetchval(LINE, tenant, version, original, item, 50000, False)
+            await db.execute("UPDATE bills SET status='finalized' WHERE id=$1", original)
+            await db.execute(
+                "UPDATE bills SET status='cancelled',cancel_reason='Correct patient' WHERE id=$1",
+                original,
+            )
+            replace = """INSERT INTO bills(establishment_id,version_id,patient_name,replaces_bill_id)
+                       VALUES ($1,$2,'Corrected',$3) RETURNING id"""
+            replacement = await db.fetchval(replace, tenant, version, original)
+            await db.fetchval(LINE, tenant, version, replacement, item, 50000, False)
+            await db.execute("UPDATE bills SET status='finalized' WHERE id=$1", replacement)
+            with pytest.raises(asyncpg.UniqueViolationError):
+                async with db.transaction():
+                    await db.fetchval(replace, tenant, version, original)
+    finally:
+        await db.close()
+
+
 async def test_publish_wins_race_against_finalization(database, billing):
     tenant, actor, version, item = billing
     writer = await connect(database[0])

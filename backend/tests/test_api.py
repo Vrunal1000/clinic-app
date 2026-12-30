@@ -171,3 +171,49 @@ async def test_auth_boundaries(client):
     assert result.status_code == 403
     result = await client.post("auth/login", json=data | {"role": "staff"})
     assert result.status_code == 422 and data["password"] not in result.text
+
+
+async def test_error_contract(client):
+    from app.main import app
+
+    schema = app.openapi()
+    responses = schema["paths"]["/api/v1/tariff-items"]["post"]["responses"]
+    for status in ("401", "403", "409", "422", "503"):
+        assert responses[status]["content"]["application/json"]["schema"] == {
+            "$ref": "#/components/schemas/ErrorResponse"
+        }
+    result = await client.post("auth/login", json={})
+    assert set(result.json()) == {"error"}
+    assert set(result.json()["error"]) == {"code", "message", "request_id"}
+
+
+async def test_login_budget_is_per_account_not_next_server(client, demo, database):
+    import hashlib
+
+    import asyncpg
+
+    # Simulate a busy Next.js gateway without creating 120 accounts.
+    conn = await asyncpg.connect(database[1].replace("postgresql+asyncpg:", "postgresql:"))
+    try:
+        key = hashlib.sha256(b"ip:127.0.0.1").hexdigest()
+        await conn.execute(
+            """INSERT INTO clinic.login_limits VALUES ($1,120,now()+interval '5 minutes')
+                               ON CONFLICT (key) DO UPDATE SET hits=120""",
+            key,
+        )
+        await login(client, "staff@deshmukh.test", demo)
+        account = hashlib.sha256(b"email:staff@deshmukh.test").hexdigest()
+        assert not await conn.fetchval("SELECT hits FROM clinic.login_limits WHERE key=$1", account)
+        await conn.execute(
+            """INSERT INTO clinic.login_limits VALUES ($1,10,now()+interval '5 minutes')
+                               ON CONFLICT (key) DO UPDATE SET hits=10""",
+            account,
+        )
+        result = await client.post(
+            "auth/login", json={"email": "staff@deshmukh.test", "password": demo}
+        )
+        assert result.status_code == 429
+        await login(client, "owner@deshmukh.test", demo)
+    finally:
+        await conn.execute("DELETE FROM clinic.login_limits")
+        await conn.close()

@@ -16,15 +16,15 @@ dummy = passwords.hash(secrets.token_urlsafe(32))
 @router.post("/login")
 async def login(data: Login, request: Request, response: Response) -> Token:
     email = data.email.lower()
-    ip = request.client.host if request.client else "unknown"
-    # Commit counters independently of authentication failures. Never retain raw identifiers.
+    # The transport peer is the shared Next.js server. Per-client IP limits
+    # belong at trusted ingress, not on this connection or forwarded headers.
+    key = hashlib.sha256(f"email:{email}".encode()).hexdigest()
     async with request.app.state.sessions.begin() as db:
-        allowed = True
-        for key, quota in [(f"ip:{ip}", 120), (f"email:{email}", 10)]:
-            allowed &= await db.scalar(
-                text("SELECT clinic.login_attempt(:key,:quota)"),
-                {"key": hashlib.sha256(key.encode()).hexdigest(), "quota": quota},
-            )
+        # Reserve before verification so concurrent requests count, without
+        # holding a row lock or pooled connection during Argon2 verification.
+        allowed, started = (
+            await db.execute(text("SELECT clinic.login_attempt(:key,10), now()"), {"key": key})
+        ).one()
         row = (
             (
                 await db.execute(text("SELECT * FROM clinic.credentials(:email)"), {"email": email})
@@ -39,6 +39,11 @@ async def login(data: Login, request: Request, response: Response) -> Token:
     )
     if not valid or not row:
         raise HTTPException(401, "Incorrect email or password")
+    async with request.app.state.sessions.begin() as db:
+        await db.execute(
+            text("SELECT clinic.login_succeeded(:key,:started)"),
+            {"key": key, "started": started},
+        )
     response.headers["Cache-Control"] = "no-store"
     return token_for(row.id)
 

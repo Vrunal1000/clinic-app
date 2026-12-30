@@ -182,6 +182,7 @@ class Bill(Owned, Base):
     __table_args__ = (
         version_key(),
         sa.UniqueConstraint("establishment_id", "invoice_number"),
+        sa.UniqueConstraint("establishment_id", "replaces_bill_id", name="uq_bills_replacement"),
         sa.UniqueConstraint("establishment_id", "id"),
         sa.UniqueConstraint("establishment_id", "version_id", "id"),
         sa.ForeignKeyConstraint(
