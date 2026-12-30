@@ -24,12 +24,14 @@ test("both public hosts resolve to one trilingual, searchable clinic", async ({ 
   await expect(page.locator("tbody tr")).not.toHaveCount(15);
   await page.getByRole("link", { name: "मराठी" }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "mr");
+  expect(new URL(page.url()).pathname).toBe("/mr");
   expect(new URL(page.url()).searchParams.get("src")).toBe("qr");
   await expect(page.getByText("उपाशीपोटी रक्तातील साखर", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "हिन्दी" }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "hi");
+  expect(new URL(page.url()).pathname).toBe("/hi");
   await expect(page.getByText("खाली पेट रक्त शर्करा", { exact: true })).toBeVisible();
-  await page.goto(custom);
+  await page.goto(`${custom}/en`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
   await expect(page.locator("tbody tr")).toHaveCount(15);
   await checkAccessibility(page);

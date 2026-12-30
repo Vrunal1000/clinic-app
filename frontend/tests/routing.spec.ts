@@ -34,8 +34,16 @@ it.each(["dr-deshmukh.LOCALHOST.:3000", "deshmukh.example.test:3000"])(
   },
 );
 
+it.each(["en", "mr", "hi"])("uses the locale path before the query hint: %s", async (locale) => {
+  fetchMock.mockResolvedValueOnce(Response.json({ slug: "dr-deshmukh" }));
+  const response = await visit("deshmukh.example.test", `/${locale}?lang=hi&src=poster`);
+  expect(response.headers.get("x-middleware-request-x-clinic-lang")).toBe(locale);
+  expect(response.headers.get("x-middleware-rewrite")).toContain("/site/dr-deshmukh?lang=hi&src=poster");
+});
+
 it.each([
   ["localhost", "/login"], ["www.localhost", "/dashboard"], ["app.localhost", "/site/other"],
+  ["app.localhost", "/en"], ["clinic.localhost", "/fr"], ["clinic.localhost", "/en/login"],
   ["clinic.localhost", "/login/session"], ["clinic.localhost", "/dashboard/logout"],
   ["verified.test", "/dashboard"], ["clinic.localhost", "/site/clinic"],
   ["nested.a.localhost", "/"], ["-bad.localhost", "/"], ["clinic.localhost:99999", "/"],

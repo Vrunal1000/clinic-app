@@ -25,7 +25,7 @@ npm run dev
 
 Defaults are in `.env.example`. Copy to `.env.local` only to override them. `NEXT_PUBLIC_API_URL` is the server origin (`http://127.0.0.1:8000`), **without** `/api/v1`. `ROOT_DOMAIN` is a bare domain (`localhost`), without a scheme or port. Match it to FastAPI. Never put passwords or JWTs in public variables. Run the original app on port 3001 with `npm run dev -- --port 3001` in the repository root if needed.
 
-- [Clinic](http://dr-deshmukh.localhost:3000/) · [मराठी](http://dr-deshmukh.localhost:3000/?lang=mr) · [हिन्दी](http://dr-deshmukh.localhost:3000/?lang=hi)
+- [English](http://dr-deshmukh.localhost:3000/en) · [मराठी](http://dr-deshmukh.localhost:3000/mr) · [हिन्दी](http://dr-deshmukh.localhost:3000/hi). Existing `/?lang=mr` links still work; explicit locale paths take precedence.
 - [Verified alias](http://deshmukh.example.test:3000/): for manual browsing map `127.0.0.1 deshmukh.example.test` in your hosts file. The Playwright configuration maps it only inside its browser. The alias must also be verified in the demo database.
 - [Staff login](http://app.localhost:3000/login): `owner@deshmukh.test` and the password supplied when seeding. [Dashboard](http://app.localhost:3000/dashboard) checks `/auth/me` on each request.
 - [Platform home](http://localhost:3000/). Use `localhost`, not `127.0.0.1`, for the browser host.

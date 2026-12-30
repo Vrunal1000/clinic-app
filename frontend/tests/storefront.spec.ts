@@ -29,7 +29,8 @@ it("displays rupees without rounding paise or showing redundant decimals", () =>
 it("changes language while preserving repeated query parameters", () => {
   expect(language("hi")).toBe("hi");
   expect(language("other")).toBe("en");
-  expect(languageUrl({ lang: "en", ref: ["desk", "qr"] }, "mr")).toBe("/?lang=mr&ref=desk&ref=qr");
+  expect(languageUrl({ lang: "en", ref: ["desk", "qr"] }, "mr")).toBe("/mr?ref=desk&ref=qr");
+  expect(languageUrl({}, "hi")).toBe("/hi");
 });
 it("marks only synthetic registration or council IDs as demo", () => {
   expect(isDemo(null, ["DEMO-123"])).toBe(true);

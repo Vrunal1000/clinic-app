@@ -46,7 +46,8 @@ export async function routeHost(request: NextRequest) {
     return pathname === "/" ? NextResponse.next() : unavailable(404);
   }
   if (pathname === "/unavailable") return unavailable(503);
-  if (pathname !== "/" || !host.includes(".")) return unavailable(404);
+  const locale = /^\/(en|mr|hi)$/.exec(pathname)?.[1];
+  if ((!locale && pathname !== "/") || !host.includes(".")) return unavailable(404);
 
   const local = host.endsWith(`.${root}`) ? host.slice(0, -root.length - 1) : null;
   if (local !== null && (!label.test(local) || reserved.has(local))) return unavailable(404);
@@ -57,7 +58,7 @@ export async function routeHost(request: NextRequest) {
     const destination = request.nextUrl.clone();
     destination.pathname = `/site/${slug}`;
     const headers = new Headers(request.headers);
-    headers.set("x-clinic-lang", language(searchParams.get("lang")));
+    headers.set("x-clinic-lang", locale ?? language(searchParams.get("lang")));
     headers.set("x-clinic-host", host);
     return NextResponse.rewrite(destination, { request: { headers }, headers: noStore });
   } catch (error) {
