@@ -1,0 +1,21 @@
+name: clinic-standalone
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: clinic_migrator
+      POSTGRES_DB: clinic
+      POSTGRES_PASSWORD: ${CLINIC_MIGRATOR_PASSWORD:-local_migrator_only}
+      CLINIC_RUNTIME_PASSWORD: ${CLINIC_RUNTIME_PASSWORD:-local_runtime_only}
+    ports:
+      - "127.0.0.1:${CLINIC_DB_PORT:-5433}:5432"
+    volumes:
+      - standalone_postgres:/var/lib/postgresql/data
+      - ./backend/docker/init.sql:/docker-entrypoint-initdb.d/01-role.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U clinic_migrator -d clinic"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  standalone_postgres:
