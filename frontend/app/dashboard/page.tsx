@@ -1,0 +1,49 @@
+import { LogOut } from "lucide-react";
+import { cookies, headers } from "next/headers";
+import { notFound, redirect } from "next/navigation";
+import { ApiError, currentUser } from "../../lib/api";
+import { staffHost } from "../../lib/middleware";
+import { sessionName } from "../../lib/session";
+import { Brand } from "../brand";
+
+export const metadata = { title: "Staff dashboard" };
+
+export default async function Dashboard() {
+  if (!staffHost((await headers()).get("host"))) notFound();
+  const token = (await cookies()).get(sessionName())?.value;
+  if (!token) redirect("/login");
+  const user = await currentUser(token).catch((error: unknown) => {
+    if (error instanceof ApiError && [401, 403].includes(error.status)) redirect("/login?error=expired");
+    return null;
+  });
+  return (
+    <div className="wrap dashboard">
+      <header className="mast">
+        <Brand />
+        <form method="post" action="/dashboard/logout">
+          <button className="text-link">Sign out <LogOut size={17} /></button>
+        </form>
+      </header>
+      <main>
+        <p className="eyebrow">Staff dashboard</p>
+        {user ? (
+          <>
+            <h1>Welcome, {user.full_name}</h1>
+            <h2>Account details</h2>
+            <dl>
+              <div><dt>Email address</dt><dd>{user.email}</dd></div>
+              <div><dt>Role</dt><dd className="role">{user.role.replaceAll("_", " ")}</dd></div>
+              {user.establishment_id && <div><dt>Clinic ID</dt><dd>{user.establishment_id}</dd></div>}
+            </dl>
+          </>
+        ) : (
+          <>
+            <h1>We couldn’t load your account.</h1>
+            <p>Please check your connection and try again shortly.</p>
+            <form action="/dashboard"><button className="button">Try again</button></form>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}

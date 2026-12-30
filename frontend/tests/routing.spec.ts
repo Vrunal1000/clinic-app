@@ -1,0 +1,82 @@
+import { NextRequest } from "next/server";
+import { afterEach, expect, it, vi } from "vitest";
+import { proxy } from "../proxy";
+import { resolveSite } from "../lib/api";
+
+vi.mock("server-only", () => ({}));
+const fetchMock = vi.fn<typeof fetch>();
+function visit(host: string, path = "/") {
+  vi.stubEnv("ROOT_DOMAIN", "localhost");
+  vi.stubGlobal("fetch", fetchMock);
+  return proxy(new NextRequest(`http://localhost:3000${path}`, {
+    headers: { host, "x-forwarded-host": "app.localhost:3000", "x-clinic-lang": "hi" },
+  }));
+}
+
+afterEach(() => {
+  fetchMock.mockReset();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+it.each(["dr-deshmukh.LOCALHOST.:3000", "deshmukh.example.test:3000"])(
+  "checks the public host %s and rewrites without losing query fields", async (host) => {
+    fetchMock.mockResolvedValue(Response.json({ slug: "dr-deshmukh" }));
+    const result = await visit(host, "/?lang=mr&src=desk&src=qr");
+    const target = new URL(result.headers.get("x-middleware-rewrite")!);
+    expect(target.pathname).toBe("/site/dr-deshmukh");
+    expect(target.search).toBe("?lang=mr&src=desk&src=qr");
+    expect(result.headers.get("x-middleware-request-x-clinic-lang")).toBe("mr");
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining(`/api/v1/public/establishments/slug?host=${host.toLowerCase().split(":")[0].replace(/\.$/, "")}`),
+      expect.objectContaining({ cache: "no-store", signal: expect.any(AbortSignal) }),
+    );
+  },
+);
+
+it.each([
+  ["localhost", "/login"], ["www.localhost", "/dashboard"], ["app.localhost", "/site/other"],
+  ["clinic.localhost", "/login/session"], ["clinic.localhost", "/dashboard/logout"],
+  ["verified.test", "/dashboard"], ["clinic.localhost", "/site/clinic"],
+  ["nested.a.localhost", "/"], ["-bad.localhost", "/"], ["clinic.localhost:99999", "/"],
+  ["clinic.localhost@evil.test", "/"], ["api.localhost", "/"],
+  ["support.localhost", "/"], ["status.localhost", "/"], ["help.localhost", "/"], ["gov.localhost", "/"],
+])("blocks %s%s before contacting the API", async (host, path) => {
+  expect((await visit(host, path)).status).toBe(404);
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it("accepts a published slug allowed by the API even when named assets", async () => {
+  fetchMock.mockResolvedValueOnce(Response.json({ slug: "assets" }));
+  const result = await visit("assets.localhost");
+  expect(result.headers.get("x-middleware-rewrite")).toContain("/site/assets");
+});
+
+it.each([["localhost", "/"], ["www.localhost", "/"], ["app.localhost", "/login"], ["app.localhost", "/dashboard"]])(
+  "passes through %s%s", async (host, path) => {
+    expect((await visit(host, path)).headers.get("x-middleware-next")).toBe("1");
+    expect(fetchMock).not.toHaveBeenCalled();
+  },
+);
+
+it("distinguishes unknown clinics from service outages and never caches errors", async () => {
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 404 }))
+    .mockResolvedValueOnce(new Response(null, { status: 500 }))
+    .mockRejectedValueOnce(new Error("timeout"));
+  expect((await visit("unknown.test")).status).toBe(404);
+  for (const host of ["demo.localhost", "example.test"]) {
+    const result = await visit(host);
+    expect(result.status).toBe(503);
+    expect(result.headers.get("cache-control")).toContain("no-store");
+  }
+});
+
+it("rejects invalid custom slugs, incorrect platform slugs and resolution changes", async () => {
+  fetchMock.mockResolvedValueOnce(Response.json({ slug: "../app" }))
+    .mockResolvedValueOnce(Response.json({ slug: "other" }))
+    .mockResolvedValueOnce(Response.json({ establishment: { slug: "changed" } }));
+  expect((await visit("example.test")).status).toBe(404);
+  expect((await visit("demo.localhost")).status).toBe(404);
+  await expect(resolveSite("example.test", "demo")).rejects.toMatchObject({ status: 404 });
+  expect(fetchMock.mock.calls[2][0]).toContain("/api/v1/public/establishments/resolve?host=example.test");
+});
