@@ -17,5 +17,39 @@ services:
       interval: 3s
       timeout: 3s
       retries: 20
+  storage:
+    image: chrislusf/seaweedfs:3.97
+    profiles: [tariffs]
+    command: server -dir=/data -ip=storage -ip.bind=0.0.0.0 -s3 -s3.port=9000 -s3.config=/etc/local-s3.json
+    volumes:
+      - tariff_objects:/data
+      - ./backend/docker/local-s3.json:/etc/local-s3.json:ro
+    ports:
+      - "127.0.0.1:9000:9000"
+  worker:
+    profiles: [tariffs]
+    build:
+      context: .
+      dockerfile: backend/docker/worker.Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+      storage:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql+asyncpg://clinic_runtime:${CLINIC_RUNTIME_PASSWORD:-local_runtime_only}@db:5432/clinic
+      TARIFF_LOCAL_ENDPOINT: http://storage:9000
+      TARIFF_AI_ENABLED: ${TARIFF_AI_ENABLED:-false}
+      TARIFF_AI_INDIA_VERIFIED: ${TARIFF_AI_INDIA_VERIFIED:-false}
+      TARIFF_AI_PROJECT: ${TARIFF_AI_PROJECT:-}
+      TARIFF_AI_TOKEN: ${TARIFF_AI_TOKEN:-}
+      TARIFF_AI_APPROVED_GLOSSARY: ${TARIFF_AI_APPROVED_GLOSSARY:-}
+    mem_limit: 2g
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
 volumes:
   standalone_postgres:
+  tariff_objects:

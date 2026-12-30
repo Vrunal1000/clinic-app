@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>{{ clinic.name_en }} — Tariff, version {{ version }}</title>
+<style>
+  @font-face {
+    font-family: TariffLatin;
+    src: url("data:font/woff2;base64,{{ latin }}") format("woff2");
+  }
+  @font-face {
+    font-family: TariffDevanagari;
+    src: url("data:font/woff2;base64,{{ devanagari }}") format("woff2");
+  }
+  @page {
+    size: A4 portrait;
+    margin: 11mm 11mm 17mm;
+    @bottom-left { content: "Standard rates  /  Version {{ version }}"; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); }
+    font: 9pt TariffLatin, TariffDevanagari;
+    color: #334d51;
+  }
+  body { margin: 0; font: 10.5pt/1.45 TariffLatin, TariffDevanagari; color: #172d31; }
+  table { border-collapse: collapse; table-layout: fixed; width: 100%; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; }
+  th, td { padding: 2mm 1.5mm; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  .identity { padding: 0 0 3mm; font-weight: normal; }
+  .name { font-size: 17pt; font-weight: 700; color: #075950; }
+  .local { font-size: 12pt; }
+  .contact, .stamp { font-size: 9pt; color: #334d51; }
+  .qr { padding: 0; font-size: 8pt; text-align: center; vertical-align: middle; }
+  img { display: block; width: 28mm; margin: 0 auto; image-rendering: pixelated; }
+  .stamp { padding: 2mm 0; border-top: 0.5mm solid #075950; }
+  .headings { background: #e3efed; border-bottom: 0.3mm solid #43736f; }
+  tbody tr { border-bottom: 0.2mm solid #b4c8c6; }
+  small { display: block; font-size: 8pt; color: #334d51; }
+  .price { text-align: right; white-space: nowrap; font-weight: 700; font-size: 10pt; }
+</style>
+<table>
+  <colgroup>
+    <col><col><col><col style="width: 35mm">
+  </colgroup>
+  <thead>
+    <tr>
+      <th colspan="3" class="identity">
+        <div class="name">{{ clinic.name_en }}</div>
+        <div class="local">
+          <span lang="mr">{{ clinic.name_mr }}</span>
+          {% if clinic.name_mr and clinic.name_hi %} / {% endif %}
+          <span lang="hi">{{ clinic.name_hi }}</span>
+        </div>
+        <div class="contact">
+          {{ clinic.address }}{% if clinic.address and clinic.phone %} · {% endif %}{{ clinic.phone }}
+        </div>
+      </th>
+      <th class="qr">{% if qr %}<img src="data:image/png;base64,{{ qr }}" alt="Clinic QR">Scan for rates{% endif %}</th>
+    </tr>
+    <tr>
+      <th colspan="4" class="stamp">
+        Standard rates · {{ rates|length }} service{% if rates|length != 1 %}s{% endif %} ·
+        Version {{ version }} · Published {{ published }}
+      </th>
+    </tr>
+    <tr class="headings">
+      <th>English</th>
+      <th lang="mr">मराठी</th>
+      <th lang="hi">हिन्दी</th>
+      <th class="price">Rate (INR)</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for rate in rates %}
+    <tr>
+      <td>{{ rate.name_en }}<small>{{ rate.code }} · {{ rate.category|capitalize }}</small></td>
+      <td lang="mr">{{ rate.name_mr }}</td>
+      <td lang="hi">{{ rate.name_hi }}</td>
+      <td class="price">{{ price(rate.standard_rate_paise) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</html>

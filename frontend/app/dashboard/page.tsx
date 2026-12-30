@@ -1,10 +1,12 @@
-import { LogOut } from "lucide-react";
+import { ArrowRight, LogOut } from "lucide-react";
+import Link from "next/link";
 import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { ApiError, currentUser } from "../../lib/api";
 import { staffHost } from "../../lib/middleware";
 import { sessionName } from "../../lib/session";
 import { Brand } from "../brand";
+import { canManage } from "./tariffs/review";
 
 export const metadata = { title: "Staff dashboard" };
 
@@ -35,6 +37,14 @@ export default async function Dashboard() {
               <div><dt>Role</dt><dd className="role">{user.role.replaceAll("_", " ")}</dd></div>
               {user.establishment_id && <div><dt>Clinic ID</dt><dd>{user.establishment_id}</dd></div>}
             </dl>
+            {canManage(user.role) && (
+              <div className="actions">
+                <Link className="button" href="/dashboard/tariffs">
+                  Manage tariffs <ArrowRight size={18} aria-hidden />
+                </Link>
+                <p>Import a rate card, resume review or publish a draft.</p>
+              </div>
+            )}
           </>
         ) : (
           <>

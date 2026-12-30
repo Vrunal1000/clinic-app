@@ -1,0 +1,11 @@
+{
+  "identities": [
+    {
+      "name": "local-tariffs",
+      "credentials": [
+        { "accessKey": "localclinic", "secretKey": "local-dev-storage-only" }
+      ],
+      "actions": ["Admin", "Read", "Write", "List"]
+    }
+  ]
+}

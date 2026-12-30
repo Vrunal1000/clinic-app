@@ -11,7 +11,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from starlette.exceptions import HTTPException
 
-from app.api.v1 import auth, establishments, practitioners, public, tariffs
+from app.api.v1 import ai, auth, establishments, practitioners, public, tariffs
 from app.core.config import settings
 from app.db.session import Db
 
@@ -132,6 +132,9 @@ def create_app(database_url: str = settings.database_url) -> FastAPI:
         return {"status": "ready"}
 
     app.include_router(public.router, prefix="/api/v1", responses=errors(404, 422, 503))
+    app.include_router(
+        ai.router, prefix="/api/v1", responses=errors(401, 403, 404, 409, 422, 429, 503)
+    )
     app.include_router(auth.router, prefix="/api/v1", responses=errors(401, 403, 422, 429, 503))
     for module in (establishments, practitioners, tariffs):
         app.include_router(

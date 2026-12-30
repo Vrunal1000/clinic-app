@@ -51,19 +51,53 @@ Compose initialization only runs on a fresh volume. `docker compose down` preser
 - A platform superadmin provisions an establishment with its first owner via
   `POST /api/v1/establishments`, manages tier and activation, and cannot use clinic
   data routes. Owner and staff accounts belong to exactly one clinic. Staff have read
-  access; only owners edit the profile, practitioners and draft rates. `DELETE` archives.
+  access. Owners edit the profile and practitioners. Owners and `clinic_admin` accounts
+  manage draft rates, imports, publication and posters. `DELETE` archives.
   Lists accept `limit` and UUID `cursor`, and return `items` and `next_cursor`.
 - To activate a custom domain, set `custom_domain`, read the owner's
   `GET /api/v1/establishments/{id}/domain-challenge`, publish the DNS TXT record,
   then call `POST /api/v1/establishments/{id}/verify-domain`. Changing the domain
   clears verification. DNS routing and TLS provisioning are separate deployment steps.
-- `POST /api/v1/tariff-versions/publish` freezes the draft and creates the next one.
+- `POST /api/v1/tariff-versions/publish` takes the reviewed `draft_id` and `revision`
+  from `GET /api/v1/ai/parse-tariffs`, freezes that draft, queues its A4 poster and creates the next one.
   Refresh item IDs after publishing. The database stores integer paise; use decimal
   strings for `*_inr` on the wire. Published standard rate is the hard cap. Optional
   bounds are staff metadata. A cancelled invoice has at most one replacement, including
   drafts. For a subsequent correction, cancel and replace the latest invoice in that chain.
   The bill tables are a foundation, not a billing API:
   unlisted charges and consent overrides are disabled pending a full estimate workflow.
+
+## Tariff onboarding
+
+After applying migrations and installing the standalone frontend, run
+`docker compose --profile tariffs up -d --build storage worker` from the repo root.
+This enables private local SeaweedFS and the Python worker with Linux PDF dependencies.
+Open `http://app.localhost:3000/dashboard/tariffs` as an owner. Use the template with
+`code,category,name_en,name_mr,name_hi,price_text` (quote grouped amounts), approve,
+apply, then separately publish. Only an owner can activate a hidden site or grant
+tariff administration to an existing staff email. Hidden-site posters omit the QR;
+activation queues a fresh copy. An authenticated download always checks the current
+version and session. Do not issue public links to staged documents.
+
+Set `TARIFF_IMPORTS_ENABLED=false` on the API to pause new submissions and retries.
+The default daily allowance is 10 per establishment (IST). The AI flag defaults off.
+Use only synthetic data locally. For production, use a private, encrypted, **unversioned**
+S3 bucket in Mumbai, a seven-day lifecycle on `imports/` as a backstop and no replicas
+outside India. Verify the application, worker, database, storage, backups, logs and
+telemetry remain in India before setting `TARIFF_INDIA_VERIFIED=true` and `TARIFF_BUCKET`
+on the API and worker. Limit ingress to 11 MiB including multipart overhead. Run the
+worker as a separate service, restricted to the private database, storage and approved
+regional inference endpoint. No production secrets belong in Compose.
+
+Follow the [regional provider and clinical review gates](app/services/ai/README.md)
+before enabling AI. Pilot with synthetic or approved, de-identified clinic, lab and
+hospital cards. Require all reference rows accounted for or flagged, no unflagged wrong
+prices, preserved abbreviations and bilingual clinical review. Check printed pages and
+scan the QR against the live version. Record the model and glossary versions with sign-off.
+Monitor queue age, failed leases, review corrections, provider usage, poster delay and
+purge errors. Alert on imports older than seven days; the worker purges every 15 minutes.
+Never log source material or provider responses. Disable AI and restart workers if
+quality or residency checks fail; publish a corrected draft to supersede bad rates.
 
 ## Checks
 
@@ -72,7 +106,12 @@ uv run alembic check
 uv run ruff format --check .
 uv run ruff check .
 uv run pytest -q
+uv run pytest -q -s tests/browser_stack.py
 ```
+
+The browser harness seeds a disposable local database, uses memory storage and runs
+Playwright on port 3187 (override `E2E_PORT`). On Windows without Pango, run
+`docker build --target poster-tests -f backend/docker/worker.Dockerfile .` from the root.
 
 Tests create a randomly named local database, upgrade/downgrade/upgrade, exercise real
 RLS as `clinic_runtime`, then drop only that test database. If overriding the default

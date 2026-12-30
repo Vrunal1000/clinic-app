@@ -6,6 +6,9 @@ const config: NextConfig = {
   allowedDevOrigins: ["deshmukh.example.test"],
   devIndicators: false,
   poweredByHeader: false,
+  // Next truncates proxy bodies rather than rejecting them. Leave room for
+  // the import handler to detect and reject uploads above its 11 MiB limit.
+  experimental: { proxyClientMaxBodySize: 12 * 1024 ** 2 },
   async headers() {
     return [{
       source: "/:path*",

@@ -1,9 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-const staff = "http://app.localhost:3000";
-const clinic = "http://dr-deshmukh.localhost:3000";
-const custom = "http://deshmukh.example.test:3000";
+const port = process.env.E2E_PORT ?? "3000";
+const staff = `http://app.localhost:${port}`;
+const clinic = `http://dr-deshmukh.localhost:${port}`;
+const custom = `http://deshmukh.example.test:${port}`;
 
 async function checkAccessibility(page: Page) {
   const result = await new AxeBuilder({ page })
@@ -53,8 +54,8 @@ test("mobile layout fits and search has an accessible recovery path", async ({ p
 
 test("unknown hosts, direct internal routes and wrong-host staff routes are closed", async ({ page }) => {
   for (const url of [
-    "http://unpublished.localhost:3000/", "/site/dr-deshmukh", "/login", "/dashboard",
-    `${custom}/dashboard`, `${staff}/site/dr-deshmukh`, "http://localhost:3000/login",
+    `http://unpublished.localhost:${port}/`, "/site/dr-deshmukh", "/login", "/dashboard",
+    `${custom}/dashboard`, `${staff}/site/dr-deshmukh`, `http://localhost:${port}/login`,
   ]) {
     expect((await page.goto(url))?.status()).toBe(404);
   }

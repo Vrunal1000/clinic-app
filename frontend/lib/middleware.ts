@@ -23,6 +23,7 @@ export function staffHost(raw: string | null) {
 }
 
 const noStore = { "Cache-Control": "private, no-store" };
+const importer = /^\/api\/ai\/parse-and-translate-tariffs(?:\/(?:activate|admin|poster|publish|[\da-fA-F]{8}-(?:[\da-fA-F]{4}-){3}[\da-fA-F]{12}(?:\/(?:apply|source))?))?$/;
 
 function unavailable(status: 404 | 503) {
   const message = status === 404 ? "Page not found" : "Service temporarily unavailable. Please try again shortly.";
@@ -38,7 +39,9 @@ export async function routeHost(request: NextRequest) {
 
   if (staffHost(raw)) {
     if (pathname === "/") return new NextResponse(null, { status: 307, headers: { ...noStore, Location: "/dashboard" } });
-    if (!/^\/(?:login(?:\/session)?|dashboard(?:\/.*)?)$/.test(pathname)) return unavailable(404);
+    if (!/^\/(?:login(?:\/session)?|dashboard(?:\/.*)?)$/.test(pathname) && !importer.test(pathname)) {
+      return unavailable(404);
+    }
     return NextResponse.next({ headers: noStore });
   }
 

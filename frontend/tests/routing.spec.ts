@@ -67,6 +67,28 @@ it.each([["localhost", "/"], ["www.localhost", "/"], ["app.localhost", "/login"]
   },
 );
 
+const imports = "/api/ai/parse-and-translate-tariffs";
+const job = "2bc5a104-1225-4ecb-aca3-fb0e1447eaa9";
+it.each(["", `/${job}?offset=0&limit=50`, `/${job}/apply`, "/activate", "/poster?version=2", "/publish", "/admin"])(
+  "allows the importer path %s only on the staff host", async (suffix) => {
+    const response = await visit("app.localhost:3000", imports + suffix);
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    for (const host of ["localhost", "www.localhost", "clinic.localhost", "verified.test"]) {
+      expect((await visit(host, imports + suffix)).status).toBe(404);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["/api/v1/tariff-admin", "/api/ai/parse-tariffs", `${imports}-extra`, `${imports}/not-a-job`,
+  `${imports}/admin/apply`, `${imports}/${job}/publish`, `${imports}/${job}/apply/other`])(
+  "does not expose unrelated staff API paths: %s", async (path) => {
+    expect((await visit("app.localhost", path)).status).toBe(404);
+    expect(fetchMock).not.toHaveBeenCalled();
+  },
+);
+
 it("distinguishes unknown clinics from service outages and never caches errors", async () => {
   fetchMock.mockResolvedValueOnce(new Response(null, { status: 404 }))
     .mockResolvedValueOnce(new Response(null, { status: 500 }))
