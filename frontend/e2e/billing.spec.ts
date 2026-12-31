@@ -1,0 +1,61 @@
+import { expect, test } from "@playwright/test";
+
+test("issue, consent, bill, print, cancel and reissue on the staff host", async ({ page }) => {
+  test.skip(process.env.E2E_DISPOSABLE_DB !== "1", "Only write to the disposable database");
+  test.setTimeout(150_000);
+  const staff = `http://app.localhost:${process.env.E2E_PORT ?? "3000"}`;
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const patient = "Demo Billing Patient";
+  page.on("dialog", dialog => dialog.accept());
+  await page.goto(`${staff}/login`);
+  await page.getByLabel("Email address").fill("owner@deshmukh.test");
+  await page.getByLabel("Password", { exact: true }).fill(process.env.DEMO_PASSWORD!);
+  await button("Sign in").click();
+  await page.getByRole("link", { name: "Bills and estimates" }).click();
+  await button("Estimates").click();
+  await button("New estimate").click();
+  await page.getByLabel("Patient name").fill(patient);
+  await page.getByLabel("Reason for estimate").fill("Additional dressing");
+  await button("Create draft").click();
+  await page.getByLabel("Description").fill("Dressing supplies");
+  await page.getByLabel("Unit price").fill("120.05");
+  await button("Add item").click();
+  await button("Issue estimate").click();
+  await page.getByLabel("Signer’s name").fill(patient);
+  await page.getByLabel("Relationship to patient").fill("Self");
+  await page.getByLabel("Signing method").selectOption("signed_paper");
+  await page.getByRole("combobox", { name: "Decision" }).selectOption("consented");
+  await button("Record decision").click();
+  await expect(page.getByText("Consent recorded", { exact: true })).toBeVisible();
+
+  async function print(label: string, filename: RegExp) {
+    const pending = page.waitForEvent("download", { timeout: 50_000 });
+    await button(label).click();
+    const file = await pending;
+    expect(file.suggestedFilename()).toMatch(filename);
+    const stream = await file.createReadStream();
+    const chunks = [];
+    for await (const chunk of stream) chunks.push(chunk);
+    expect(Buffer.concat(chunks).subarray(0, 5).toString()).toBe("%PDF-");
+  }
+  await print("Download A4 PDF", /^estimate-\d+-a4\.pdf$/);
+  await button("← Back to estimates").click();
+  await button("Bills").click();
+  await button("New bill").click();
+  await page.getByLabel("Patient name").fill(patient);
+  await button("Create draft").click();
+  await page.getByLabel("Charge type").selectOption("additional");
+  await page.getByLabel("Consented estimate").selectOption({ index: 1 });
+  await page.getByLabel("Approved item").selectOption({ index: 1 });
+  await button("Add item").click();
+  await button("Finalise bill").click();
+  await expect(page.getByText("Finalised", { exact: true })).toBeVisible();
+  await expect(page.getByText("₹120.05", { exact: true }).first()).toBeVisible();
+  await print("Download 80 mm PDF", /^bill-\d+-thermal\.pdf$/);
+  await page.locator("summary").filter({ hasText: "Cancel bill" }).click();
+  await page.getByLabel("Reason for cancellation").fill("Correct the patient details");
+  await button("Confirm cancellation").click();
+  await button("Reissue at current rates").click();
+  await expect(page.getByText(/Replacement bill ·/)).toBeVisible();
+  await expect(page.getByText("Draft", { exact: true })).toBeVisible();
+});

@@ -41,6 +41,7 @@ export default async function Dashboard() {
               <div className="actions">
                 {user.role === "clinic_owner" && <Link className="button" href="/dashboard/clinic">Edit clinic website</Link>}
                 <Link className="button" href="/dashboard/appointments">Appointment and callback requests</Link>
+                {user.role !== "superadmin" && <Link className="button" href="/dashboard/billing">Bills and estimates</Link>}
               </div>
             )}
             {canManage(user.role) && (
