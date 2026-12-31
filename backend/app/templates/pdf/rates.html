@@ -1,0 +1,28 @@
+{% extends "poster.html" %}
+{% set title = "Standard rates  /  Version " ~ (version|int) %}
+{% block styles %}
+  .price { text-align: right; white-space: nowrap; font-weight: 700; font-size: .95rem; }
+{% endblock %}
+{% block columns %}
+  <col><col><col><col style="width: 20%">
+{% endblock %}
+{% block stamp %}
+  Standard rates · {{ rates|length }} service{% if rates|length != 1 %}s{% endif %} ·
+  Version {{ version }} · Published {{ published }}
+{% endblock %}
+{% block headings %}
+  <th>English</th>
+  <th lang="mr">मराठी</th>
+  <th lang="hi">हिन्दी</th>
+  <th class="price">Rate (INR)</th>
+{% endblock %}
+{% block rows %}
+  {% for rate in rates %}
+  <tr>
+    <td>{{ rate.name_en }}<small>{{ rate.code }} · {{ rate.category|capitalize }}</small></td>
+    <td lang="mr">{{ rate.name_mr }}</td>
+    <td lang="hi">{{ rate.name_hi }}</td>
+    <td class="price">{{ price(rate.standard_rate_paise) }}</td>
+  </tr>
+  {% endfor %}
+{% endblock %}

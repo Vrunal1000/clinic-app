@@ -1,0 +1,30 @@
+{% extends "poster.html" %}
+{% set title = "Patient rights  /  DRAFT" %}
+{% block styles %}
+  .draft { color: #873409; margin-left: 1rem; font-size: .96rem; }
+  tbody th { color: #075950; text-align: right; }
+  tbody td { font-size: 1.15rem; }
+{% endblock %}
+{% block columns %}
+  <col style="width: 6%"><col><col><col>
+{% endblock %}
+{% block stamp %}
+  <span class="heading">Patient rights</span>
+  <span class="draft">DRAFT · Marathi and Hindi translations awaiting review</span>
+{% endblock %}
+{% block headings %}
+  <th>No.</th>
+  <th>English</th>
+  <th lang="mr">मराठी</th>
+  <th lang="hi">हिन्दी</th>
+{% endblock %}
+{% block rows %}
+  {% for right in rights %}
+  <tr>
+    <th scope="row">{{ loop.index }}</th>
+    <td>{{ right.en }}</td>
+    <td lang="mr">{{ right.mr }}</td>
+    <td lang="hi">{{ right.hi }}</td>
+  </tr>
+  {% endfor %}
+{% endblock %}
