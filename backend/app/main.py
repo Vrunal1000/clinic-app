@@ -15,6 +15,7 @@ from app.api.v1 import (
     ai,
     appointments,
     auth,
+    billing,
     documents,
     establishments,
     posters,
@@ -24,9 +25,11 @@ from app.api.v1 import (
 )
 from app.core.config import settings
 from app.db.session import Db
+from app.services.billing import ERRORS as BILLING_ERRORS
 
 CODES = {
     401: "UNAUTHENTICATED",
+    402: "PLAN_REQUIRED",
     403: "FORBIDDEN",
     404: "NOT_FOUND",
     409: "CONFLICT",
@@ -85,7 +88,7 @@ def create_app(database_url: str = settings.database_url) -> FastAPI:
         CORSMiddleware,
         allow_origins=[settings.staff_origin],
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-        allow_headers=["Authorization", "Content-Type"],
+        allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Draft-Revision"],
     )
 
     @app.middleware("http")
@@ -129,6 +132,10 @@ def create_app(database_url: str = settings.database_url) -> FastAPI:
         if sqlstate == "42501":
             return error(request, 403, "Access denied")
         if sqlstate == "23514":
+            code = getattr(exc.orig.__cause__, "constraint_name", None)
+            if code in BILLING_ERRORS:
+                status, message = BILLING_ERRORS[code]
+                return error(request, status, message, code)
             return error(request, 422, "Record violates a data constraint")
         return error(request, 503, "Database operation unavailable")
 
@@ -142,7 +149,13 @@ def create_app(database_url: str = settings.database_url) -> FastAPI:
         return {"status": "ready"}
 
     app.include_router(public.router, prefix="/api/v1", responses=errors(404, 422, 503))
-    for module in (ai, appointments, documents, posters):
+    for module in (billing, posters):
+        app.include_router(
+            module.router,
+            prefix="/api/v1",
+            responses=errors(401, 402, 403, 404, 409, 422, 429, 503),
+        )
+    for module in (ai, appointments, documents):
         app.include_router(
             module.router, prefix="/api/v1", responses=errors(401, 403, 404, 409, 422, 429, 503)
         )
