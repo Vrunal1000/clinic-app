@@ -77,8 +77,14 @@ def purge():
     """Include abandoned object writes, even if the corresponding SQL transaction rolled back."""
     s3 = client()
     cutoff = datetime.now(UTC) - timedelta(days=7)
+    # Never expire the separately managed current public rate card.
+    for prefix in ("imports/", "posters/private/"):
+        _purge_prefix(s3, prefix, cutoff)
+
+
+def _purge_prefix(s3, prefix: str, cutoff: datetime):
     pages = s3.get_paginator("list_objects_v2").paginate(
-        Bucket=settings.tariff_bucket, Prefix="imports/"
+        Bucket=settings.tariff_bucket, Prefix=prefix
     )
     for page in pages:
         expired = [
@@ -87,4 +93,4 @@ def purge():
         if expired:
             result = s3.delete_objects(Bucket=settings.tariff_bucket, Delete={"Objects": expired})
             if result.get("Errors"):
-                raise RuntimeError("Incomplete upload purge")
+                raise RuntimeError("Incomplete object purge")

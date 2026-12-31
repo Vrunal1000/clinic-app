@@ -1,9 +1,11 @@
 """Private document management and publication-checked downloads."""
 
 import re
+from collections.abc import Awaitable, Callable
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
+from botocore.exceptions import ClientError
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel
 from sqlalchemy import text
@@ -145,14 +147,22 @@ async def _published(db, host, slug, query, version=None):
     return row
 
 
-async def _read(key, mime):
+async def read_file(
+    key: str, mime: str, *, on_missing: Callable[[], Awaitable[None]] | None = None
+) -> bytes:
     try:
         return await run_in_threadpool(documents.read_document, key, mime)
     except Exception as exc:
+        if (
+            on_missing is not None
+            and isinstance(exc, ClientError)
+            and exc.response.get("Error", {}).get("Code") == "NoSuchKey"
+        ):
+            await on_missing()
         raise HTTPException(503, "Document unavailable. Retry later.") from exc
 
 
-def _response(data, mime, name, download):
+def file_response(data, mime, name, download):
     disposition = "attachment" if download else "inline"
     return Response(
         data,
@@ -181,10 +191,10 @@ async def public_certificate(
     row = await _published(db, host, slug, _CERTIFICATE)
     mime = "image/jpeg" if preview else row["content_type"]
     key = documents.certificate_key(UUID(row["tenant"]), UUID(row["id"]), preview=preview)
-    data = await _read(key, mime)
+    data = await read_file(key, mime)
     if row != await _published(db, host, slug, _CERTIFICATE):
         raise HTTPException(404, "Certificate replaced")
-    return _response(data, mime, "registration-certificate", download)
+    return file_response(data, mime, "registration-certificate", download)
 
 
 @router.get(
@@ -200,7 +210,7 @@ async def public_rate_card(
     prefix = f"posters/{UUID(row['tenant'])}/{version}/"
     if not key or not re.fullmatch(re.escape(prefix) + r"[a-f0-9-]{36}\.pdf", key):
         raise HTTPException(503, "Rate card is not ready. Retry later.")
-    data = await _read(key, "application/pdf")
+    data = await read_file(key, "application/pdf")
     if row != await _published(db, host, slug, _RATE_CARD, version):
         raise HTTPException(409, "Rate card changed. Refresh before downloading.")
-    return _response(data, "application/pdf", f"rate-card-v{version}", True)
+    return file_response(data, "application/pdf", f"rate-card-v{version}", True)

@@ -1,8 +1,12 @@
+import asyncio
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
-from uuid import uuid4
+from urllib.parse import urlsplit
+from uuid import UUID, uuid4
 
 import asyncpg
 import pytest
+from botocore.exceptions import ClientError
 from PIL import Image
 from pypdf import PdfWriter
 from pypdf.actions import JavaScript
@@ -64,6 +68,8 @@ class Bucket(dict):
         self[params["Key"]] = params["Body"]
 
     def get_object(self, **params):
+        if params["Key"] not in self:
+            raise ClientError({"Error": {"Code": "NoSuchKey"}}, "GetObject")
         return {"Body": BytesIO(self[params["Key"]])}
 
     def delete_object(self, **params):
@@ -239,6 +245,32 @@ async def test_public_rate_card_uses_only_current_worker_artifact(
         json={"draft_id": str(draft["id"]), "revision": draft["revision"]},
     )
     assert publication.is_success, publication.text
+    private = await client.post(
+        "documents", headers=owner, json={"kind": "poster_rates", "format": "a3"}
+    )
+    assert private.status_code == 202, private.text
+    private_id = private.json()["id"]
+    assert await db.fetchval(
+        """SELECT source->>'version'='1' AND source->'rates'->0->>'standard_rate_paise'='12305'
+            AND NOT (source->'rates'->0 ? 'min_rate_paise')
+            FROM clinic.poster_jobs WHERE id=$1""",
+        private_id,
+    )
+    from app.core.config import settings
+
+    with monkeypatch.context() as patch:
+        patch.setattr(settings, "root_domain", "changed.example.test")
+        changed = await client.get(f"documents/{private_id}", headers=owner)
+        assert changed.json()["status"] == "failed"
+        updated = await client.post(
+            "documents", headers=owner, json={"kind": "poster_rates", "format": "a3"}
+        )
+        assert updated.json()["id"] != private_id
+    restored = await client.post(
+        "documents", headers=owner, json={"kind": "poster_rates", "format": "a3"}
+    )
+    private_id = restored.json()["id"]
+    assert restored.json()["status"] == "queued"
     assert (await client.get(url, params=params | {"version": 2})).status_code == 409
     assert (await client.get(url, params=params | {"slug": "other"})).status_code == 404
     assert (await client.get(url, params=params)).status_code == 503
@@ -274,6 +306,8 @@ async def test_public_rate_card_uses_only_current_worker_artifact(
                 await db.execute("UPDATE establishments SET name_en='Updated' WHERE id=$1", tenant)
                 assert (await client.get(url, params=params)).status_code == 503
         assert len(rendered) == 2
+        stale = await client.get(f"documents/{private_id}", headers=owner)
+        assert stale.json()["status"] == "failed"
         draft = await db.fetchrow(
             "SELECT id,revision FROM tariff_versions WHERE establishment_id=$1 AND status='draft'",
             tenant,
@@ -290,3 +324,192 @@ async def test_public_rate_card_uses_only_current_worker_artifact(
         assert (await client.get(url, params=params)).status_code == 404
     finally:
         await engine.dispose()
+
+
+async def test_private_poster_lifecycle(database, client, db, bucket, monkeypatch):
+    from app import worker
+    from app.api.v1.posters import _ticket
+    from app.services import poster
+
+    tenant, site = await clinic(db)
+    owner = await login(db, tenant)
+    admin = await login(db, tenant, "clinic_admin")
+    staff = await login(db, tenant, "staff")
+    other = await login(db, (await clinic(db))[0])
+    request = {"kind": "poster_doctors", "format": "a3"}
+
+    async def create(auth, **changes):
+        return await client.post("documents", headers=auth, json=request | changes)
+
+    assert (await create({})).status_code == 401
+    assert (await create(staff)).status_code == 403
+    assert (await create(owner, format="thermal")).status_code == 422
+    assert (await create(owner, tenant=str(tenant))).status_code == 422
+    assert (await create(owner, kind="poster_rates")).status_code == 409
+    assert (await create(owner)).status_code == 409
+    await db.execute(
+        """INSERT INTO practitioners(establishment_id,full_name,qualifications,council_name,
+             council_reg_number,is_active) VALUES ($1,'Doc','MBBS','Council','A1',true),
+             ($1,'Retired','MD','Council','B1',false)""",
+        tenant,
+    )
+    first, duplicate = await asyncio.gather(create(owner), create(admin))
+    assert first.status_code == duplicate.status_code == 202, first.text
+    assert first.json() == duplicate.json()
+    assert first.json()["status"] == "queued"
+    path = "documents/" + first.json()["id"]
+    assert (await client.get(path, headers=other)).status_code == 404
+    assert (await client.get(path, headers=staff)).status_code == 403
+    assert (await client.get(path, headers=admin)).json()["status"] == "queued"
+    document = pdf()
+    calls = []
+
+    def render(kind, paper, source, url):
+        calls.append((kind, paper, source, url))
+        return document
+
+    monkeypatch.setattr(poster, "render_document", render)
+    engine = create_async_engine(database[0])
+    try:
+        assert await worker.run_once(engine, "document")
+        assert not await worker.run_once(engine, "document")
+    finally:
+        await engine.dispose()
+    [(kind, paper, source, url)] = calls
+    assert (kind, paper) == ("poster_doctors", "a3")
+    assert [d["full_name"] for d in source["doctors"]] == ["Doc"]
+    assert source["clinic"]["slug"] == site["slug"]
+    ready = (await client.get(path, headers=admin)).json()
+    assert ready["status"] == "ready" and "key" not in ready
+    link = ready["download_url"]
+    assert link.startswith(f"/api/v1/{path}/download?")
+    link = f"http://test{link}"
+    assert (await client.get(link, headers=other)).status_code == 404
+    assert (await client.get(link, headers=staff)).status_code == 403
+    assert (await client.get(link, headers=owner)).status_code == 403
+    download = await client.get(link, headers=admin)
+    assert download.content == document and download.headers["content-type"] == "application/pdf"
+    assert "attachment" in download.headers["content-disposition"]
+    actor = subject(admin["Authorization"].split()[1])
+    expired = _ticket(UUID(ready["id"]), actor, datetime.now(UTC) - timedelta(seconds=301))
+    for ticket in (expired, "bad"):
+        invalid = "http://test" + urlsplit(link).path + "?ticket=" + ticket
+        assert (await client.get(invalid, headers=admin)).status_code == 403
+    await db.execute(
+        "UPDATE clinic.poster_jobs SET created_at=now()-interval '24 hours 1 minute' WHERE id=$1",
+        ready["id"],
+    )
+    replacement = await create(owner)
+    assert replacement.json()["id"] != ready["id"]
+    assert (await client.get(link, headers=admin)).content == document
+    await db.execute("UPDATE practitioners SET full_name='New' WHERE establishment_id=$1", tenant)
+    assert (await client.get(link, headers=admin)).status_code == 409
+    assert (await client.get(path, headers=owner)).json()["status"] == "failed"
+    assert (await create(owner)).json()["id"] != replacement.json()["id"]
+    await db.execute("UPDATE establishments SET is_active=false WHERE id=$1", tenant)
+
+
+async def test_rights_lease_recovery_and_stale_completion(client, db):
+    tenant, _ = await clinic(db)
+    owner = await login(db, tenant)
+    body = {"kind": "poster_rights", "format": "a4"}
+    result = await client.post("documents", headers=owner, json=body)
+    assert result.status_code == 202, result.text
+    job_id = result.json()["id"]
+    claim = "SELECT clinic.claim_document() ->> 'lease'"
+    lease = await db.fetchval(claim)
+    assert lease and not await db.fetchval(claim)
+    await db.execute("UPDATE clinic.poster_jobs SET available_at=now() WHERE id=$1", job_id)
+    second = await db.fetchval(claim)
+    assert second and second != lease
+    finish = "SELECT clinic.finish_document($1,$2,true)"
+    assert not await db.fetchval(finish, job_id, lease)
+    await db.execute("UPDATE establishments SET name_en='Updated' WHERE id=$1", tenant)
+    assert not await db.fetchval(finish, job_id, second)
+    status = await client.get(f"documents/{job_id}", headers=owner)
+    assert status.json()["status"] == "failed" and not status.json().get("download_url")
+
+
+@pytest.mark.parametrize("timeout", [False, True])
+async def test_failed_document_stops_retrying_after_three_attempts(client, db, timeout):
+    tenant, _ = await clinic(db)
+    owner = await login(db, tenant)
+    body = {"kind": "poster_rights", "format": "a3"}
+    result = await client.post("documents", headers=owner, json=body)
+    job_id = result.json()["id"]
+    for _ in range(3):
+        await db.execute("UPDATE clinic.poster_jobs SET available_at=now() WHERE id=$1", job_id)
+        lease = await db.fetchval("SELECT clinic.claim_document() ->> 'lease'")
+        assert lease
+        if not timeout:
+            assert await db.fetchval("SELECT clinic.finish_document($1,$2,false)", job_id, lease)
+    if timeout:
+        await db.execute("UPDATE clinic.poster_jobs SET available_at=now() WHERE id=$1", job_id)
+        assert not await db.fetchval("SELECT clinic.claim_document()")
+    status = await client.get(f"documents/{job_id}", headers=owner)
+    assert status.json() == {"id": job_id, "status": "failed"}
+    assert (await client.post("documents", headers=owner, json=body)).json() == status.json()
+    await db.execute("UPDATE clinic.poster_jobs SET available_at=now() WHERE id=$1", job_id)
+    assert not await db.fetchval("SELECT clinic.claim_document()")
+    retry = await client.post("documents", headers=owner, json=body)
+    assert retry.json()["id"] != job_id
+    await db.execute("UPDATE establishments SET is_active=false WHERE id=$1", tenant)
+
+
+async def test_missing_poster_requeues_but_transient_storage_error_does_not(
+    client, db, bucket, monkeypatch
+):
+    tenant, _ = await clinic(db)
+    owner = await login(db, tenant)
+    body = {"kind": "poster_rights", "format": "a4"}
+    job_id = (await client.post("documents", headers=owner, json=body)).json()["id"]
+    lease = await db.fetchval("SELECT clinic.claim_document() ->> 'lease'")
+    assert await db.fetchval("SELECT clinic.finish_document($1,$2,true)", job_id, lease)
+    path = f"documents/{job_id}"
+    ready = (await client.get(path, headers=owner)).json()
+    url = "http://test" + ready["download_url"]
+
+    def offline(**kwargs):
+        raise TimeoutError
+
+    with monkeypatch.context() as patch:
+        patch.setattr(bucket, "get_object", offline)
+        assert (await client.get(url, headers=owner)).status_code == 503
+        assert (await client.get(path, headers=owner)).json()["status"] == "ready"
+    assert (await client.get(url, headers=owner)).status_code == 503
+    assert (await client.get(path, headers=owner)).json()["status"] == "queued"
+    await db.execute("UPDATE establishments SET is_active=false WHERE id=$1", tenant)
+
+
+async def test_private_poster_rls_and_enqueue_permissions(client, db):
+    tenant, _ = await clinic(db)
+    other, _ = await clinic(db)
+    owner = await login(db, tenant)
+    body = {"kind": "poster_rights", "format": "a4"}
+    job_id = (await client.post("documents", headers=owner, json=body)).json()["id"]
+    assert await db.fetchval(
+        """SELECT relrowsecurity AND relforcerowsecurity FROM pg_class
+           WHERE oid='clinic.poster_jobs'::regclass"""
+    )
+    for actor, account, allowed in (
+        (owner, tenant, True),
+        (await login(db, tenant, "clinic_admin"), tenant, True),
+        (await login(db, tenant, "staff"), tenant, False),
+        (await login(db, other), other, False),
+    ):
+        async with db.transaction():
+            await db.execute("SET LOCAL ROLE clinic_runtime")
+            await db.execute(
+                "SELECT set_config('app.user_id',$1,true),set_config('app.tenant_id',$2,true)",
+                str(subject(actor["Authorization"].split()[1])),
+                str(account),
+            )
+            visible = await db.fetchval("SELECT 1 FROM clinic.poster_jobs WHERE id=$1", job_id)
+            assert bool(visible) is allowed
+            if not allowed:
+                with pytest.raises(asyncpg.InsufficientPrivilegeError):
+                    async with db.transaction():
+                        await db.fetchval(
+                            "SELECT clinic.request_document($1,'poster_rights','a4','')", tenant
+                        )
+    await db.execute("UPDATE establishments SET is_active=false WHERE id=$1", tenant)

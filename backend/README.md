@@ -99,6 +99,37 @@ purge errors. Alert on imports older than seven days; the worker purges every 15
 Never log source material or provider responses. Disable AI and restart workers if
 quality or residency checks fail; publish a corrected draft to supersede bad rates.
 
+## Private clinic posters
+
+Apply Alembic through `008_poster_jobs` before starting the updated API and worker.
+Use the same private storage, fonts and Linux worker as tariff onboarding above.
+The existing automatic A4 publication and public rate card do not depend on this queue.
+
+1. As a clinic owner or clinic admin, `POST /api/v1/documents` with
+   `{"kind":"poster_rates","format":"a3"}`. Allowed kinds: `poster_rates`,
+   `poster_doctors`, `poster_rights`. Sizes: `a3`, `a4`. No tenant ID is accepted.
+   Rates use only the current published version. Rates and rosters require 1–2,000
+   active entries; an empty or oversized source returns 409 without truncation.
+   A roster or rights poster needs no published tariff.
+2. A `202` response includes `id` and `status`. Poll `GET /api/v1/documents/{id}`
+   with backoff while `queued`. Identical requests reuse the same job for up to
+   one day. `ready` includes a relative `download_url`: use the same authenticated
+   account to fetch it within five minutes, or request status for a fresh link.
+   Redact query strings in access logs. Never put a staff bearer token in the URL.
+3. If a source changes or the job expires, request a new copy. Already issued
+   tickets survive the daily refresh only for unchanged sources. A confirmed
+   missing object triggers a retry; temporary storage failures return 503 without
+   replacing the file. A failed render gets at most three attempts;
+   after the last failure wait 90 seconds before requesting another render.
+   The worker purges private objects older than seven days, including abandoned
+   uploads. Configure the same lifecycle backstop for `posters/private/` only,
+   **not** for the entire `posters/` prefix.
+
+Patient rights posters are **drafts for review**, not approved for display. Verify
+the Marathi and Hindi summary with fluent reviewers before release. When revising
+the text or its approval state, change the template and bump the source revision
+in `clinic.poster_source` via a new migration to invalidate cached downloads.
+
 ## Checks
 
 ```powershell

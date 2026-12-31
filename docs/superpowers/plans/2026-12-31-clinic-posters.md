@@ -17,23 +17,23 @@ new runtime dependencies. Use the current owner/admin role and tenant boundary.
 
 ### 1. Offline rendering (PRD §6.4)
 
-- [ ] Add failing tests in `backend/tests/test_poster.py` for both paper sizes,
+- [x] Add failing tests in `backend/tests/test_poster.py` for both paper sizes,
   roster details, current rates, embedded fonts and draft notice on every rights page.
-- [ ] Extend `backend/app/services/poster.py` and `backend/app/templates/pdf/` with
+- [x] Extend `backend/app/services/poster.py` and `backend/app/templates/pdf/` with
   `render_document(kind, paper, source, url) -> bytes`. Use fixed templates,
   approved paper values and a local copy of the existing rights summary.
-- [ ] Run `docker build --target poster-tests -f backend/docker/worker.Dockerfile .`.
+- [x] Run `docker build --target poster-tests -f backend/docker/worker.Dockerfile .`.
 
 ### 2. Queue and delivery (PRD §§7.1, 8.3)
 
-- [ ] Write failing lifecycle tests in `backend/tests/test_documents.py`; use
+- [x] Write failing lifecycle tests in `backend/tests/test_documents.py`; use
   `uv run pytest -q tests/test_documents.py` in `backend`.
-- [ ] Add `008` migration with forced RLS, source matching and lease guards.
+- [x] Add `008` migration with forced RLS, source matching and lease guards.
   Bound active work to one request per clinic, poster kind and size.
-- [ ] Connect `backend/app/worker.py` and private storage to the renderer. Use
+- [x] Connect `backend/app/worker.py` and private storage to the renderer. Use
   independent, lease-specific object names and clean up abandoned output.
-- [ ] Add authenticated create/status/download in `backend/app/api/v1/`, using
+- [x] Add authenticated create/status/download in `backend/app/api/v1/`, using
   `poster_rates`, `poster_doctors`, `poster_rights` and `a3`/`a4`. Verify
   tenant, freshness and five-minute download expiry. Regenerate frontend types.
-- [ ] Run regression tests, formatter, lint and independent review. Document
+- [x] Run regression tests, formatter, lint and independent review. Document
   request examples and deployment requirements in `backend/README.md`.

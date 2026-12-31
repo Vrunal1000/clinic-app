@@ -11,13 +11,15 @@ import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
+from uuid import UUID
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.core.config import settings
 from app.schemas.tariff_import import ExtractedRow
-from app.services import storage
+from app.services import documents, storage
+from app.services.certificate_preview import content_type
 
 log = logging.getLogger("tariff.worker")
 
@@ -68,21 +70,36 @@ def parse(data: bytes, mapping: dict | None, source_key: str):
     return "review", None, rows
 
 
+def clinic_url(clinic):
+    if not clinic["is_published"]:
+        return None
+    return documents.qr_template().format(slug=clinic["slug"])
+
+
 def perform(kind, job):
     if kind == "import":
         key = f"imports/{job['tenant']}/{job['id']}"
         return parse(storage.get(key), job["mapping"], key)
-    from app.services.poster import render_poster
+    from app.services.poster import render_document, render_poster
+
+    if kind == "document":
+        source = job["source"]
+        if job["kind"] == "poster_rates" and job["qr_config"] != documents.qr_template():
+            raise ValueError("Worker and API public domains differ")
+        data = render_document(job["kind"], job["paper"], source, clinic_url(source["clinic"]))
+        if len(data) > documents.MAX_POSTER or content_type(data) != "application/pdf":
+            raise ValueError("Invalid poster output")
+        key = documents.poster_key(UUID(job["tenant"]), UUID(job["id"]), UUID(job["lease"]))
+        storage.put(key, data, "application/pdf")
+        return "ready", None, None
 
     clinic = job["clinic"]
-    host = f"{clinic['slug']}.{settings.root_domain}"
-    url = f"https://{host}/en" if settings.environment == "production" else f"http://{host}:3000/en"
     data = render_poster(
         clinic,
         job["rates"],
         job["version"],
         datetime.fromisoformat(job["published_at"]),
-        url if clinic["is_published"] else None,
+        clinic_url(clinic),
     )
     key = f"posters/{job['tenant']}/{job['version']}/{job['lease']}.pdf"
     storage.put(key, data, "application/pdf")
@@ -91,7 +108,10 @@ def perform(kind, job):
 
 async def run_once(engine, kind):
     async with engine.begin() as db:
-        job = await db.scalar(text("SELECT clinic.claim_job(:kind)"), {"kind": kind})
+        if kind == "document":
+            job = await db.scalar(text("SELECT clinic.claim_document()"))
+        else:
+            job = await db.scalar(text("SELECT clinic.claim_job(:kind)"), {"kind": kind})
     if not job:
         return False
     started = time.monotonic()
@@ -103,16 +123,17 @@ async def run_once(engine, kind):
         log.warning("job=%s kind=%s cause=%s", job["id"], kind, type(exc).__name__)
         status, error, data = "retry", "PROCESSING_FAILED", None
     async with engine.begin() as db:
-        saved = await db.scalar(
-            text("SELECT clinic.finish_job(:id,:lease,:status,:err,CAST(:data AS jsonb))"),
-            {
-                "id": job["id"],
-                "lease": job["lease"],
-                "status": status,
-                "err": error,
-                "data": json.dumps(data),
-            },
-        )
+        params = {"id": job["id"], "lease": job["lease"]}
+        if kind == "document":
+            saved = await db.scalar(
+                text("SELECT clinic.finish_document(:id,:lease,:success)"),
+                {**params, "success": status == "ready"},
+            )
+        else:
+            saved = await db.scalar(
+                text("SELECT clinic.finish_job(:id,:lease,:status,:err,CAST(:data AS jsonb))"),
+                {**params, "status": status, "err": error, "data": json.dumps(data)},
+            )
     log.info(
         "job=%s kind=%s status=%s accepted=%s seconds=%.2f",
         job["id"],
@@ -147,7 +168,7 @@ async def main():
     logging.basicConfig(level=logging.INFO)
     engine = create_async_engine(settings.database_url, pool_pre_ping=True, hide_parameters=True)
     try:
-        await asyncio.gather(*(serve(engine, k) for k in ("import", "poster", "purge")))
+        await asyncio.gather(*(serve(engine, k) for k in ("import", "poster", "document", "purge")))
     finally:
         await engine.dispose()
 

@@ -14,6 +14,7 @@ from app.services import storage
 from app.services.certificate_preview import content_type
 
 _decoders = BoundedSemaphore(2)
+MAX_POSTER = 32 * 1024**2
 log = logging.getLogger(__name__)
 
 
@@ -74,8 +75,19 @@ def save_certificate(tenant: UUID, document: UUID, data: bytes, mime: str, image
         raise
 
 
+def qr_template() -> str:
+    host = "{slug}." + settings.root_domain
+    return (
+        f"https://{host}/en" if settings.environment == "production" else f"http://{host}:3000/en"
+    )
+
+
+def poster_key(tenant: UUID, document: UUID, artifact: UUID) -> str:
+    return f"posters/private/{tenant}/{document}/{artifact}.pdf"
+
+
 def read_document(key: str, mime: str) -> bytes:
-    limit = 32 * 1024**2 if key.startswith("posters/") else storage.MAX_UPLOAD
+    limit = MAX_POSTER if key.startswith("posters/") else storage.MAX_UPLOAD
     body = storage.client().get_object(Bucket=settings.tariff_bucket, Key=key)["Body"]
     try:
         data = body.read(limit + 1)

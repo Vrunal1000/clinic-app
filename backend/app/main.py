@@ -17,6 +17,7 @@ from app.api.v1 import (
     auth,
     documents,
     establishments,
+    posters,
     practitioners,
     public,
     tariffs,
@@ -141,7 +142,7 @@ def create_app(database_url: str = settings.database_url) -> FastAPI:
         return {"status": "ready"}
 
     app.include_router(public.router, prefix="/api/v1", responses=errors(404, 422, 503))
-    for module in (ai, appointments, documents):
+    for module in (ai, appointments, documents, posters):
         app.include_router(
             module.router, prefix="/api/v1", responses=errors(401, 403, 404, 409, 422, 429, 503)
         )
