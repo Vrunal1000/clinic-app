@@ -1,0 +1,29 @@
+{
+  "valid": {
+    "source_text": "Lab!A2: CBC | D2: ३५०",
+    "source_page": null,
+    "code": "LAB-01",
+    "category": "investigation",
+    "name_en": "CBC",
+    "name_mr": "संपूर्ण रक्तपेशी मोजणी (CBC)",
+    "name_hi": "पूर्ण रक्त गणना (CBC)",
+    "price_text": "३५०",
+    "translated": ["hi"],
+    "transliteration_mr": "सीबीसी",
+    "transliteration_hi": "सीबीसी",
+    "flags": [],
+    "confidence": 1
+  },
+  "invalidOverrides": [
+    {"category": "other"},
+    {"source_text": ""},
+    {"source_page": 0},
+    {"source_page": 11},
+    {"confidence": "0.99"},
+    {"confidence": 1.05},
+    {"price_text": 350},
+    {"translated": ["fr"]},
+    {"flags": "low"},
+    {"publish": true}
+  ]
+}

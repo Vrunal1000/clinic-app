@@ -1,0 +1,33 @@
+{% extends "poster.html" %}
+{% set title = "Our doctors" %}
+{% block styles %}
+  tbody th { color: #075950; font-size: 1.05rem; }
+  small { font-weight: normal; font-size: .93rem; }
+{% endblock %}
+{% block columns %}
+  <col style="width: 30%"><col style="width: 23%"><col style="width: 26%"><col>
+{% endblock %}
+{% block stamp %}
+  <span class="heading">{{ title }}</span>
+{% endblock %}
+{% block headings %}
+  <th>Doctor</th>
+  <th>Qualifications</th>
+  <th>Council</th>
+  <th>Registration no.</th>
+{% endblock %}
+{% block rows %}
+  {% for doctor in doctors %}
+  <tr>
+    <th scope="row">
+      {{ doctor.full_name }}
+      {% if doctor.specialization %}<small>{{ doctor.specialization }}</small>{% endif %}
+    </th>
+    <td>{{ doctor.qualifications }}</td>
+    <td>{{ doctor.council_name }}</td>
+    <td>{{ doctor.council_reg_number }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="4">No doctors currently listed.</td></tr>
+  {% endfor %}
+{% endblock %}

@@ -1,0 +1,8 @@
+@import "@fontsource/noto-sans/400.css";
+@import "@fontsource/noto-sans/600.css";
+@import "@fontsource/noto-sans-devanagari/400.css";
+@import "@fontsource/noto-sans-devanagari/600.css";
+
+body {
+  font-family: "Noto Sans", "Noto Sans Devanagari", system-ui, sans-serif;
+}

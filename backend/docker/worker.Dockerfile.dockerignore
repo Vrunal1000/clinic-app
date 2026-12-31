@@ -1,0 +1,14 @@
+**
+!backend/
+!backend/app/
+!backend/app/**
+!backend/tests/
+!backend/tests/test_poster.py
+!backend/pyproject.toml
+!backend/uv.lock
+!frontend/
+!frontend/package*.json
+!shared/
+!shared/tariff-extraction.v1.json
+**/__pycache__/
+**/.env*
