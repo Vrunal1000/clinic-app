@@ -19,6 +19,9 @@ from app.services.records import draft_id, publish
 SLUG = "dr-deshmukh"
 HOST = "deshmukh.example.test"
 TENANT = uuid5(NAMESPACE_DNS, HOST)
+SECOND_SLUG = "dr-patil"
+SECOND_TENANT = uuid5(NAMESPACE_DNS, "patil.example.test")
+SECOND_OWNER = ("owner@patil.test", "Dr. Meera Patil", "clinic_owner")
 USERS = (
     ("owner@deshmukh.test", "Dr. Anagha Deshmukh", "clinic_owner"),
     ("staff@deshmukh.test", "Demo Reception", "staff"),
@@ -114,6 +117,85 @@ def demo_rates():
         )
 
 
+async def populate_users(db, tenant, users, password):
+    for email, name, role in users:
+        uid = uuid5(tenant, email)
+        account = await db.get(User, uid)
+        if account is None:
+            account = User(
+                id=uid,
+                email=email,
+                full_name=name,
+                role=role,
+                establishment_id=None if role == "superadmin" else tenant,
+            )
+            db.add(account)
+            account.hashed_password = passwords.hash(password)
+        elif account.email != email or account.role != role:
+            raise ValueError("Fixture user collision")
+        elif not passwords.verify(password, account.hashed_password):
+            account.hashed_password = passwords.hash(password)
+    await db.flush()
+
+
+async def populate_second(db: AsyncSession, password: str):
+    """An expired registration, a legacy document link and intentionally partial translations."""
+    existing = await db.get(Establishment, SECOND_TENANT)
+    if existing and existing.slug != SECOND_SLUG:
+        raise ValueError("Fixture identity collision")
+    if not existing:
+        db.add(
+            Establishment(
+                id=SECOND_TENANT,
+                slug=SECOND_SLUG,
+                name_en="Dr. Patil Family Clinic",
+                name_mr="डॉ. पाटील कुटुंब चिकित्सालय",
+                facility_type="Clinic",
+                medicine_system="Allopathy",
+                registration_status="permanent",
+                registration_number="DEMO-NMC-002",
+                registration_issued_on=date(2020, 1, 1),
+                registration_valid_until=date(2024, 12, 31),
+                certificate_file_url="https://legacy.example.test/patil.pdf",
+                address="Demo Road, Nashik",
+                district="Nashik",
+                opening_hours="Monday to Friday, 10 am – 2 pm",
+                translations={"mr": {"district": "नाशिक", "address": "डेमो रोड, नाशिक"}},
+                is_published=True,
+            )
+        )
+        await db.flush()
+    await populate_users(db, SECOND_TENANT, (SECOND_OWNER,), password)
+    if existing:
+        return
+    await set_context(db, uuid5(SECOND_TENANT, SECOND_OWNER[0]), SECOND_TENANT)
+    db.add(
+        Practitioner(
+            establishment_id=SECOND_TENANT,
+            full_name=SECOND_OWNER[1],
+            qualifications="MBBS",
+            council_name="Maharashtra Medical Council (demo only)",
+            council_reg_number="DEMO-MMC-003",
+            consultation_timings=[{"days": "Mon – Fri", "hours": "10 am – 2 pm"}],
+            translations={"mr": {"full_name": "डॉ. मीरा पाटील"}},
+        )
+    )
+    db.add(
+        TariffItem(
+            establishment_id=SECOND_TENANT,
+            version_id=await draft_id(db, SECOND_TENANT),
+            category="consultation",
+            code="FAM-01",
+            name_en="Family medicine consultation",
+            name_mr="कौटुंबिक वैद्यकीय सल्ला",
+            name_hi="पारिवारिक चिकित्सा परामर्श",
+            standard_rate_paise=40000,
+        )
+    )
+    await db.flush()
+    await publish(db, SECOND_TENANT)
+
+
 async def populate(db: AsyncSession, password: str):
     await db.execute(text("SELECT pg_advisory_xact_lock(2253091)"))
     existing = await db.get(Establishment, TENANT)
@@ -133,44 +215,68 @@ async def populate(db: AsyncSession, password: str):
                 medicine_system="Allopathy",
                 registration_status="provisional",
                 registration_number="DEMO-PCMC-001",
+                registration_issued_on=date.today() - timedelta(days=215),
                 registration_valid_until=date.today() + timedelta(days=150),
                 address="Demo Plaza, Kate Puram Chowk, Pimple Gurav, Pimpri-Chinchwad 411061",
                 district="Pune",
                 municipal_body="Pimpri-Chinchwad Municipal Corporation",
+                opening_hours="Monday to Saturday, 9 am – 1 pm and 5 pm – 8 pm",
                 phone="020 0000 0000",
+                whatsapp="912000000002",
                 emergency_phone="020 0000 0001",
                 grievance_officer_name="Demo Reception Manager",
                 grievance_officer_contact="help@deshmukh.test",
+                grievance_instructions="Ask at reception for the complaint register.",
+                translations={
+                    "mr": {
+                        "address": "डेमो प्लाझा, काटे पुरम चौक, पिंपळे गुरव, पिंपरी-चिंचवड 411061",
+                        "district": "पुणे",
+                        "municipal_body": "पिंपरी-चिंचवड महानगरपालिका",
+                        "opening_hours": "सोमवार ते शनिवार, सकाळी ९ ते दुपारी १ व सायंकाळी ५ ते रात्री ८",
+                        "grievance_officer_name": "डेमो स्वागत कक्ष व्यवस्थापक",
+                        "grievance_instructions": "तक्रार नोंदवहीसाठी स्वागत कक्षात विचारा.",
+                        "medicine_system": "ॲलोपॅथी",
+                        "facility_type": "पॉलिक्लिनिक",
+                    },
+                    "hi": {
+                        "address": "डेमो प्लाज़ा, काटे पुरम चौक, पिंपले गुरव, पिंपरी-चिंचवड़ 411061",
+                        "district": "पुणे",
+                        "municipal_body": "पिंपरी-चिंचवड़ नगर निगम",
+                        "opening_hours": "सोमवार से शनिवार, सुबह ९ से दोपहर १ और शाम ५ से रात ८ बजे तक",
+                        "grievance_officer_name": "डेमो स्वागत कक्ष प्रबंधक",
+                        "grievance_instructions": "शिकायत रजिस्टर के लिए स्वागत कक्ष में पूछें।",
+                        "medicine_system": "एलोपैथी",
+                        "facility_type": "पॉलीक्लिनिक",
+                    },
+                },
                 subscription_tier="practice",
                 is_published=True,
             )
         )
         await db.flush()
-    for email, name, role in USERS:
-        uid = uuid5(TENANT, email)
-        account = await db.get(User, uid)
-        if account is None:
-            account = User(
-                id=uid,
-                email=email,
-                full_name=name,
-                role=role,
-                establishment_id=None if role == "superadmin" else TENANT,
-            )
-            db.add(account)
-            account.hashed_password = passwords.hash(password)
-        elif account.email != email or account.role != role:
-            raise ValueError("Fixture user collision")
-        elif not passwords.verify(password, account.hashed_password):
-            account.hashed_password = passwords.hash(password)
-    await db.flush()
+    await populate_users(db, TENANT, USERS, password)
+    await populate_second(db, password)
     if existing:
         return
     await set_context(db, uuid5(TENANT, USERS[0][0]), TENANT)
-    for index, (name, qual, specialty, hours) in enumerate(
+    for index, (name, qual, specialty, hours, mr, hi) in enumerate(
         (
-            ("Dr. Anagha Deshmukh", "MBBS, MD (Medicine)", "General medicine", "9:00 am – 1:00 pm"),
-            ("Dr. Nikhil Joshi", "MBBS, DCH", "Paediatrics", "5:00 pm – 8:00 pm"),
+            (
+                "Dr. Anagha Deshmukh",
+                "MBBS, MD (Medicine)",
+                "General medicine",
+                "9:00 am – 1:00 pm",
+                ("डॉ. अनघा देशमुख", "सर्वसाधारण वैद्यक", "सकाळी ९ ते दुपारी १"),
+                ("डॉ. अनघा देशमुख", "सामान्य चिकित्सा", "सुबह ९ से दोपहर १ बजे तक"),
+            ),
+            (
+                "Dr. Nikhil Joshi",
+                "MBBS, DCH",
+                "Paediatrics",
+                "5:00 pm – 8:00 pm",
+                ("डॉ. निखिल जोशी", "बालरोग", "सायंकाळी ५ ते रात्री ८"),
+                ("डॉ. निखिल जोशी", "बाल रोग", "शाम ५ से रात ८ बजे तक"),
+            ),
         ),
         1,
     ):
@@ -183,6 +289,22 @@ async def populate(db: AsyncSession, password: str):
                 council_reg_number=f"DEMO-MMC-00{index}",
                 specialization=specialty,
                 consultation_timings=[{"days": "Mon – Sat", "hours": hours}],
+                translations={
+                    "mr": {
+                        "full_name": mr[0],
+                        "qualifications": qual,
+                        "council_name": "महाराष्ट्र वैद्यकीय परिषद (फक्त डेमो)",
+                        "specialization": mr[1],
+                        "consultation_timings": [{"days": "सोमवार ते शनिवार", "hours": mr[2]}],
+                    },
+                    "hi": {
+                        "full_name": hi[0],
+                        "qualifications": qual,
+                        "council_name": "महाराष्ट्र चिकित्सा परिषद (केवल डेमो)",
+                        "specialization": hi[1],
+                        "consultation_timings": [{"days": "सोमवार से शनिवार", "hours": hi[2]}],
+                    },
+                },
                 display_order=index,
             )
         )

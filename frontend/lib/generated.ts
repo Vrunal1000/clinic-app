@@ -177,6 +177,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/appointments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit Appointment */
+        post: operations["submit_appointment_api_v1_public_appointments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/appointments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Appointments */
+        get: operations["appointments_api_v1_appointments_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/appointments/{appointment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Appointment */
+        patch: operations["update_appointment_api_v1_appointments__appointment_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/certificate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Certificate Status */
+        get: operations["certificate_status_api_v1_certificate_get"];
+        /** Put Certificate */
+        put: operations["put_certificate_api_v1_certificate_put"];
+        post?: never;
+        /** Delete Certificate */
+        delete: operations["delete_certificate_api_v1_certificate_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/certificate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Public Certificate */
+        get: operations["public_certificate_api_v1_public_certificate_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/rate-card": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Public Rate Card */
+        get: operations["public_rate_card_api_v1_public_rate_card_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -406,6 +510,83 @@ export interface components {
             /** Review Revision */
             review_revision: number;
         };
+        /** AppointmentCreate */
+        AppointmentCreate: {
+            /** Name */
+            name: string;
+            /** Mobile */
+            mobile: string;
+            /**
+             * Request Type
+             * @enum {string}
+             */
+            request_type: "appointment" | "callback";
+            /** Preferred Date */
+            preferred_date?: string | null;
+            /** Preferred Time */
+            preferred_time?: string | null;
+            /** Consent */
+            consent: boolean;
+        };
+        /** AppointmentPage */
+        AppointmentPage: {
+            /** Items */
+            items: components["schemas"]["AppointmentRead"][];
+            /** Total */
+            total: number;
+        };
+        /** AppointmentRead */
+        AppointmentRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Name */
+            name: string;
+            /** Mobile */
+            mobile: string;
+            /**
+             * Request Type
+             * @enum {string}
+             */
+            request_type: "appointment" | "callback";
+            /** Preferred Date */
+            preferred_date: string | null;
+            /** Preferred Time */
+            preferred_time: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "new" | "contacted" | "closed";
+        };
+        /** AppointmentUpdate */
+        AppointmentUpdate: {
+            /**
+             * Expected Status
+             * @enum {string}
+             */
+            expected_status: "new" | "contacted" | "closed";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "new" | "contacted" | "closed";
+        };
+        /** Body_put_certificate_api_v1_certificate_put */
+        Body_put_certificate_api_v1_certificate_put: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
         /** Body_upload_api_v1_ai_parse_tariffs_post */
         Body_upload_api_v1_ai_parse_tariffs_post: {
             /**
@@ -413,6 +594,13 @@ export interface components {
              * Format: binary
              */
             file: string;
+        };
+        /** CertificateStatus */
+        CertificateStatus: {
+            /** Content Type */
+            content_type: ("application/pdf" | "image/png" | "image/jpeg") | null;
+            /** Needs Reupload */
+            needs_reupload: boolean;
         };
         /** Change */
         Change: {
@@ -553,6 +741,8 @@ export interface components {
             registration_status: "applied" | "provisional" | "permanent";
             /** Registration Number */
             registration_number?: string | null;
+            /** Registration Issued On */
+            registration_issued_on?: string | null;
             /** Registration Valid Until */
             registration_valid_until?: string | null;
             /** Certificate File Url */
@@ -573,10 +763,20 @@ export interface components {
              */
             municipal_body: string;
             /**
+             * Opening Hours
+             * @default
+             */
+            opening_hours: string;
+            /**
              * Phone
              * @default
              */
             phone: string;
+            /**
+             * Whatsapp
+             * @default
+             */
+            whatsapp: string;
             /**
              * Emergency Phone
              * @default
@@ -592,6 +792,15 @@ export interface components {
              * @default
              */
             grievance_officer_contact: string;
+            /**
+             * Grievance Instructions
+             * @default
+             */
+            grievance_instructions: string;
+            /** Translations */
+            translations?: {
+                [key: string]: components["schemas"]["ProfileTranslation"];
+            };
             /** Custom Domain */
             custom_domain?: string | null;
             /**
@@ -641,6 +850,8 @@ export interface components {
             registration_status?: "applied" | "provisional" | "permanent";
             /** Registration Number */
             registration_number?: string | null;
+            /** Registration Issued On */
+            registration_issued_on?: string | null;
             /** Registration Valid Until */
             registration_valid_until?: string | null;
             /** Certificate File Url */
@@ -651,14 +862,24 @@ export interface components {
             district?: string;
             /** Municipal Body */
             municipal_body?: string;
+            /** Opening Hours */
+            opening_hours?: string;
             /** Phone */
             phone?: string;
+            /** Whatsapp */
+            whatsapp?: string;
             /** Emergency Phone */
             emergency_phone?: string;
             /** Grievance Officer Name */
             grievance_officer_name?: string;
             /** Grievance Officer Contact */
             grievance_officer_contact?: string;
+            /** Grievance Instructions */
+            grievance_instructions?: string;
+            /** Translations */
+            translations?: {
+                [key: string]: components["schemas"]["ProfileTranslation"];
+            };
             /** Custom Domain */
             custom_domain?: string | null;
             /**
@@ -697,6 +918,8 @@ export interface components {
             registration_status: "applied" | "provisional" | "permanent";
             /** Registration Number */
             registration_number: string | null;
+            /** Registration Issued On */
+            registration_issued_on: string | null;
             /** Registration Valid Until */
             registration_valid_until: string | null;
             /** Certificate File Url */
@@ -717,10 +940,20 @@ export interface components {
              */
             municipal_body: string;
             /**
+             * Opening Hours
+             * @default
+             */
+            opening_hours: string;
+            /**
              * Phone
              * @default
              */
             phone: string;
+            /**
+             * Whatsapp
+             * @default
+             */
+            whatsapp: string;
             /**
              * Emergency Phone
              * @default
@@ -736,6 +969,15 @@ export interface components {
              * @default
              */
             grievance_officer_contact: string;
+            /**
+             * Grievance Instructions
+             * @default
+             */
+            grievance_instructions: string;
+            /** Translations */
+            translations: {
+                [key: string]: components["schemas"]["ProfileTranslation"];
+            };
             /** Custom Domain */
             custom_domain: string | null;
             /**
@@ -838,6 +1080,10 @@ export interface components {
             specialization?: string;
             /** Consultation Timings */
             consultation_timings?: components["schemas"]["Slot"][];
+            /** Translations */
+            translations?: {
+                [key: string]: components["schemas"]["PractitionerTranslation"];
+            };
             /** Display Order */
             display_order?: number;
             /** Is Active */
@@ -860,6 +1106,10 @@ export interface components {
             specialization: string;
             /** Consultation Timings */
             consultation_timings: components["schemas"]["Slot"][];
+            /** Translations */
+            translations: {
+                [key: string]: components["schemas"]["PractitionerTranslation"];
+            };
             /**
              * Display Order
              * @default 0
@@ -881,6 +1131,19 @@ export interface components {
              */
             establishment_id: string;
         };
+        /** PractitionerTranslation */
+        PractitionerTranslation: {
+            /** Full Name */
+            full_name?: string;
+            /** Qualifications */
+            qualifications?: string;
+            /** Council Name */
+            council_name?: string;
+            /** Specialization */
+            specialization?: string;
+            /** Consultation Timings */
+            consultation_timings?: components["schemas"]["Slot"][];
+        };
         /** PractitionerWrite */
         PractitionerWrite: {
             /** Full Name */
@@ -898,6 +1161,10 @@ export interface components {
             specialization: string;
             /** Consultation Timings */
             consultation_timings?: components["schemas"]["Slot"][];
+            /** Translations */
+            translations?: {
+                [key: string]: components["schemas"]["PractitionerTranslation"];
+            };
             /**
              * Display Order
              * @default 0
@@ -908,6 +1175,25 @@ export interface components {
              * @default true
              */
             is_active: boolean;
+        };
+        /** ProfileTranslation */
+        ProfileTranslation: {
+            /** Address */
+            address?: string;
+            /** District */
+            district?: string;
+            /** Municipal Body */
+            municipal_body?: string;
+            /** Opening Hours */
+            opening_hours?: string;
+            /** Grievance Officer Name */
+            grievance_officer_name?: string;
+            /** Grievance Instructions */
+            grievance_instructions?: string;
+            /** Medicine System */
+            medicine_system?: string;
+            /** Facility Type */
+            facility_type?: string;
         };
         /** PublicEstablishment */
         PublicEstablishment: {
@@ -935,6 +1221,8 @@ export interface components {
             registration_status: "applied" | "provisional" | "permanent";
             /** Registration Number */
             registration_number: string | null;
+            /** Registration Issued On */
+            registration_issued_on: string | null;
             /** Registration Valid Until */
             registration_valid_until: string | null;
             /** Certificate File Url */
@@ -955,10 +1243,20 @@ export interface components {
              */
             municipal_body: string;
             /**
+             * Opening Hours
+             * @default
+             */
+            opening_hours: string;
+            /**
              * Phone
              * @default
              */
             phone: string;
+            /**
+             * Whatsapp
+             * @default
+             */
+            whatsapp: string;
             /**
              * Emergency Phone
              * @default
@@ -974,8 +1272,19 @@ export interface components {
              * @default
              */
             grievance_officer_contact: string;
+            /**
+             * Grievance Instructions
+             * @default
+             */
+            grievance_instructions: string;
+            /** Translations */
+            translations: {
+                [key: string]: components["schemas"]["ProfileTranslation"];
+            };
             /** Slug */
             slug: string;
+            /** Certificate Type */
+            certificate_type: ("application/pdf" | "image/png" | "image/jpeg") | null;
         };
         /** PublicPractitioner */
         PublicPractitioner: {
@@ -994,6 +1303,10 @@ export interface components {
             specialization: string;
             /** Consultation Timings */
             consultation_timings: components["schemas"]["Slot"][];
+            /** Translations */
+            translations: {
+                [key: string]: components["schemas"]["PractitionerTranslation"];
+            };
             /**
              * Display Order
              * @default 0
@@ -2216,6 +2529,697 @@ export interface operations {
                     "application/json": {
                         [key: string]: number;
                     };
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CONFLICT */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description RATE_LIMITED */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description UNAVAILABLE */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    submit_appointment_api_v1_public_appointments_post: {
+        parameters: {
+            query: {
+                host: string;
+                slug: string;
+            };
+            header: {
+                "idempotency-key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppointmentCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CONFLICT */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description RATE_LIMITED */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description UNAVAILABLE */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    appointments_api_v1_appointments_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppointmentPage"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CONFLICT */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description RATE_LIMITED */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description UNAVAILABLE */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_appointment_api_v1_appointments__appointment_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppointmentUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CONFLICT */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description RATE_LIMITED */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description UNAVAILABLE */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    certificate_status_api_v1_certificate_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateStatus"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CONFLICT */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description RATE_LIMITED */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description UNAVAILABLE */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_certificate_api_v1_certificate_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_put_certificate_api_v1_certificate_put"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateStatus"];
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CONFLICT */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description RATE_LIMITED */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description UNAVAILABLE */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_certificate_api_v1_certificate_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CONFLICT */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description RATE_LIMITED */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description UNAVAILABLE */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    public_certificate_api_v1_public_certificate_get: {
+        parameters: {
+            query: {
+                host: string;
+                slug: string;
+                preview?: boolean;
+                download?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                    "image/jpeg": unknown;
+                    "image/png": unknown;
+                };
+            };
+            /** @description UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CONFLICT */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description VALIDATION_FAILED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description RATE_LIMITED */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description UNAVAILABLE */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    public_rate_card_api_v1_public_rate_card_get: {
+        parameters: {
+            query: {
+                host: string;
+                slug: string;
+                version: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
                 };
             };
             /** @description UNAUTHENTICATED */

@@ -4,7 +4,7 @@ export const copy = {
   en: {
     skip: "Skip to rates", language: "Language", navigation: "Clinic information",
     brand: "Aarogya", demo: "Demo clinic · Fictional information", call: "Call clinic",
-    rates: "Service rates", doctors: "Our doctors", contact: "Contact",
+    rates: "Service rates", doctors: "Our doctors", appointments: "Appointments", contact: "Contact",
     version: "Version", updated: "Published", service: "Service", price: "Standard rate",
     filter: "Filter by category", all: "All services", search: "Search services in any language",
     none: "No matching services. Try a different name or category.", clear: "Clear filters",
@@ -20,7 +20,7 @@ export const copy = {
   mr: {
     skip: "दरपत्रकावर जा", language: "भाषा", navigation: "दवाखान्याची माहिती",
     brand: "आरोग्य", demo: "नमुना दवाखाना · काल्पनिक माहिती", call: "दवाखान्याला फोन करा",
-    rates: "सेवा दरपत्रक", doctors: "आमचे डॉक्टर", contact: "संपर्क",
+    rates: "सेवा दरपत्रक", doctors: "आमचे डॉक्टर", appointments: "भेटी", contact: "संपर्क",
     version: "आवृत्ती", updated: "प्रकाशित", service: "सेवा", price: "प्रमाणित दर",
     filter: "सेवेचा प्रकार निवडा", all: "सर्व सेवा", search: "कोणत्याही भाषेत सेवा शोधा",
     none: "सेवा सापडली नाही. दुसरे नाव किंवा प्रकार निवडा.", clear: "निवड रद्द करा",
@@ -36,7 +36,7 @@ export const copy = {
   hi: {
     skip: "दर सूची पर जाएँ", language: "भाषा", navigation: "क्लिनिक की जानकारी",
     brand: "आरोग्य", demo: "नमूना क्लिनिक · काल्पनिक जानकारी", call: "क्लिनिक को फ़ोन करें",
-    rates: "सेवा दर सूची", doctors: "हमारे डॉक्टर", contact: "संपर्क",
+    rates: "सेवा दर सूची", doctors: "हमारे डॉक्टर", appointments: "अपॉइंटमेंट", contact: "संपर्क",
     version: "संस्करण", updated: "प्रकाशित", service: "सेवा", price: "मानक दर",
     filter: "सेवा की श्रेणी चुनें", all: "सभी सेवाएँ", search: "किसी भी भाषा में सेवा खोजें",
     none: "कोई सेवा नहीं मिली। दूसरा नाम या श्रेणी चुनें।", clear: "फ़िल्टर हटाएँ",

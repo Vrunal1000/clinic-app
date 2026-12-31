@@ -12,10 +12,11 @@ export class ApiError extends Error {
 }
 
 const base = (process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
+export const apiBase = `${base}/api/v1`;
 
 async function request<T>(path: string, options: RequestInit = {}, timeout = 6000): Promise<T> {
   try {
-    const response = await fetch(`${base}/api/v1${path}`, {
+    const response = await fetch(`${apiBase}${path}`, {
       ...options,
       signal: AbortSignal.timeout(timeout),
       cache: "no-store",

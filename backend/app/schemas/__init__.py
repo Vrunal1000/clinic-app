@@ -11,7 +11,9 @@ from pydantic import (
     create_model,
     field_validator,
     model_validator,
+    with_config,
 )
+from typing_extensions import TypedDict
 
 from app.services.hosts import RESERVED
 
@@ -51,6 +53,24 @@ class UserRead(BaseModel):
     establishment_id: UUID | None
 
 
+Locale = Literal["mr", "hi"]
+TranslationText = Annotated[str, Field(max_length=200)]
+# The enclosing model marks serialized defaults required; a sparse TypedDict has no defaults.
+TRANSLATION_CONFIG = Input.model_config | {"json_schema_extra": {"required": []}}
+
+
+@with_config(TRANSLATION_CONFIG)
+class ProfileTranslation(TypedDict, total=False):
+    address: str
+    district: str
+    municipal_body: str
+    opening_hours: str
+    grievance_officer_name: str
+    grievance_instructions: str
+    medicine_system: TranslationText
+    facility_type: TranslationText
+
+
 class Profile(Input):
     name_en: Text
     name_mr: str = Field("", max_length=200)
@@ -59,28 +79,43 @@ class Profile(Input):
     medicine_system: Text
     registration_status: Literal["applied", "provisional", "permanent"] = "applied"
     registration_number: Text | None = None
+    registration_issued_on: date | None = None
     registration_valid_until: date | None = None
     certificate_file_url: str | None = Field(None, pattern=r"^https://[^\s/]+/.*$")
     address: str = ""
     district: str = ""
     municipal_body: str = ""
+    opening_hours: str = ""
     phone: str = Field("", max_length=30)
+    whatsapp: str = Field("", max_length=30, pattern=r"^(?:\+?[1-9](?:[ -]?[0-9]){9,14})?$")
     emergency_phone: str = Field("", max_length=30)
     grievance_officer_name: str = ""
     grievance_officer_contact: str = ""
+    grievance_instructions: str = ""
+    translations: dict[Locale, ProfileTranslation] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def validate_registration(self):
         if self.registration_status == "applied":
-            if self.certificate_file_url or self.registration_valid_until:
+            if (
+                self.certificate_file_url
+                or self.registration_issued_on
+                or self.registration_valid_until
+            ):
                 raise ValueError("An application is not a registration")
         elif not self.registration_number or not self.registration_valid_until:
             raise ValueError("An issued registration requires its number and validity")
+        elif (
+            self.registration_issued_on
+            and self.registration_issued_on > self.registration_valid_until
+        ):
+            raise ValueError("Registration issue date cannot follow its expiry")
         return self
 
 
 class PublicEstablishment(Profile):
     slug: str
+    certificate_type: Literal["application/pdf", "image/png", "image/jpeg"] | None = None
 
 
 class EstablishmentWrite(Profile):
@@ -126,13 +161,26 @@ class Slot(Input):
     hours: Text
 
 
+Timings = Annotated[list[Slot], Field(max_length=21)]
+
+
+@with_config(TRANSLATION_CONFIG)
+class PractitionerTranslation(TypedDict, total=False):
+    full_name: TranslationText
+    qualifications: TranslationText
+    council_name: TranslationText
+    specialization: str
+    consultation_timings: Timings
+
+
 class PublicPractitioner(Input):
     full_name: Text
     qualifications: Text
     council_name: Text
     council_reg_number: Text
     specialization: str = ""
-    consultation_timings: list[Slot] = Field(default_factory=list, max_length=21)
+    consultation_timings: Timings = Field(default_factory=list)
+    translations: dict[Locale, PractitionerTranslation] = Field(default_factory=dict)
     display_order: int = Field(0, ge=0, le=10000)
 
 

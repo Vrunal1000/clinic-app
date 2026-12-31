@@ -8,13 +8,14 @@ export function language(input: unknown): Language {
   return input === "mr" || input === "hi" ? input : "en";
 }
 
-export function languageUrl(query: Query, lang: Language) {
+export function languageUrl(query: Query, lang: Language, basePath = "") {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
     if (key === "lang" || value === undefined) continue;
     for (const item of [value].flat()) params.append(key, item);
   }
-  return params.size ? `/${lang}?${params}` : `/${lang}`;
+  const path = `${basePath}/${lang}`;
+  return params.size ? `${path}?${params}` : path;
 }
 
 export function isDemo(registration: string | null | undefined, councilIds: string[]) {

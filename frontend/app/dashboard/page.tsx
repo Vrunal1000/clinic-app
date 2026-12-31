@@ -37,6 +37,12 @@ export default async function Dashboard() {
               <div><dt>Role</dt><dd className="role">{user.role.replaceAll("_", " ")}</dd></div>
               {user.establishment_id && <div><dt>Clinic ID</dt><dd>{user.establishment_id}</dd></div>}
             </dl>
+            {user.establishment_id && (
+              <div className="actions">
+                {user.role === "clinic_owner" && <Link className="button" href="/dashboard/clinic">Edit clinic website</Link>}
+                <Link className="button" href="/dashboard/appointments">Appointment and callback requests</Link>
+              </div>
+            )}
             {canManage(user.role) && (
               <div className="actions">
                 <Link className="button" href="/dashboard/tariffs">

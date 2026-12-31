@@ -2,13 +2,15 @@ import { NextRequest } from "next/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { proxy } from "../proxy";
 import { resolveSite } from "../lib/api";
+import { siteContext } from "../lib/middleware";
 
 vi.mock("server-only", () => ({}));
 const fetchMock = vi.fn<typeof fetch>();
-function visit(host: string, path = "/") {
+function visit(host: string, path = "/", method = "GET") {
   vi.stubEnv("ROOT_DOMAIN", "localhost");
   vi.stubGlobal("fetch", fetchMock);
   return proxy(new NextRequest(`http://localhost:3000${path}`, {
+    method,
     headers: { host, "x-forwarded-host": "app.localhost:3000", "x-clinic-lang": "hi" },
   }));
 }
@@ -18,6 +20,27 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
+
+it.each(["localhost", "www.localhost"])("resolves main domain paths on %s", async (host) => {
+  fetchMock.mockResolvedValue(Response.json({ slug: "clinic" }));
+  const result = await visit(host, "/site/clinic/mr?lang=hi");
+  expect(result.headers.get("x-middleware-rewrite")).toContain("/site/clinic?lang=hi");
+  expect(result.headers.get("x-middleware-request-x-clinic-lang")).toBe("mr");
+  expect(fetchMock.mock.calls[0][0]).toContain("host=clinic.localhost");
+  const headers = new Headers({ host, "x-clinic-host": host, "x-clinic-slug": "clinic" });
+  expect(siteContext(headers, "clinic")).toEqual({ host: "clinic.localhost", basePath: "/site/clinic" });
+  expect(siteContext(headers, "other")).toBeNull();
+});
+
+it.each([["appointments", "POST"], ["certificate", "GET"], ["rate-card", "GET"]])(
+  "routes %s on clinic and main hosts only with its supported method", async (path, method) => {
+    fetchMock.mockImplementation(async () => Response.json({ slug: "clinic" }));
+    for (const [host, base] of [["localhost", "/site/clinic"], ["alias.test", ""]]) {
+      expect((await visit(host, `${base}/${path}`, method)).status).toBe(200);
+      expect((await visit(host, `${base}/${path}`, "PUT")).status).toBe(404);
+    }
+  },
+);
 
 it.each(["dr-deshmukh.LOCALHOST.:3000", "deshmukh.example.test:3000"])(
   "checks the public host %s and rewrites without losing query fields", async (host) => {
@@ -42,6 +65,7 @@ it.each(["en", "mr", "hi"])("uses the locale path before the query hint: %s", as
 });
 
 it.each([
+  ["localhost", "/site/app"], ["localhost", "/site/bad.test"], ["localhost", "/site/clinic/fr"],
   ["localhost", "/login"], ["www.localhost", "/dashboard"], ["app.localhost", "/site/other"],
   ["app.localhost", "/en"], ["clinic.localhost", "/fr"], ["clinic.localhost", "/en/login"],
   ["clinic.localhost", "/login/session"], ["clinic.localhost", "/dashboard/logout"],

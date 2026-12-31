@@ -31,6 +31,8 @@ it("changes language while preserving repeated query parameters", () => {
   expect(language("other")).toBe("en");
   expect(languageUrl({ lang: "en", ref: ["desk", "qr"] }, "mr")).toBe("/mr?ref=desk&ref=qr");
   expect(languageUrl({}, "hi")).toBe("/hi");
+  expect(languageUrl({ ref: "desk" }, "mr", "/site/clinic")).toBe("/site/clinic/mr?ref=desk");
+  expect(languageUrl({}, "en", "/site/clinic")).toBe("/site/clinic/en");
 });
 it("marks only synthetic registration or council IDs as demo", () => {
   expect(isDemo(null, ["DEMO-123"])).toBe(true);

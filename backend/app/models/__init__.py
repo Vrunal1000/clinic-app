@@ -28,7 +28,19 @@ class Names:
     name_hi: Mapped[str] = mapped_column(sa.String(200), server_default="")
 
 
-class Establishment(Names, Record, Base):
+class Localized:
+    translations: Mapped[dict[str, dict]] = mapped_column(JSONB, server_default="{}")
+
+
+def translation_locales():
+    return sa.CheckConstraint(
+        "jsonb_typeof(translations) = 'object' AND translations - ARRAY['mr','hi'] = '{}'::jsonb "
+        "AND jsonb_typeof(translations->'mr') = 'object' "
+        "AND jsonb_typeof(translations->'hi') = 'object'"
+    )
+
+
+class Establishment(Names, Localized, Record, Base):
     __tablename__ = "establishments"
     slug: Mapped[str] = mapped_column(sa.String(63), unique=True)
     custom_domain: Mapped[str | None] = mapped_column(sa.String(253), unique=True)
@@ -38,15 +50,19 @@ class Establishment(Names, Record, Base):
     medicine_system: Mapped[str]
     registration_status: Mapped[str] = mapped_column(server_default="applied")
     registration_number: Mapped[str | None]
+    registration_issued_on: Mapped[date | None]
     registration_valid_until: Mapped[date | None]
     certificate_file_url: Mapped[str | None]
     address: Mapped[str] = mapped_column(server_default="")
     district: Mapped[str] = mapped_column(server_default="")
     municipal_body: Mapped[str] = mapped_column(server_default="")
+    opening_hours: Mapped[str] = mapped_column(server_default="")
     phone: Mapped[str] = mapped_column(server_default="")
+    whatsapp: Mapped[str] = mapped_column(server_default="")
     emergency_phone: Mapped[str] = mapped_column(server_default="")
     grievance_officer_name: Mapped[str] = mapped_column(server_default="")
     grievance_officer_contact: Mapped[str] = mapped_column(server_default="")
+    grievance_instructions: Mapped[str] = mapped_column(server_default="")
     subscription_tier: Mapped[str] = mapped_column(server_default="starter")
     is_active: Mapped[bool] = mapped_column(server_default=sa.true())
     is_published: Mapped[bool] = mapped_column(server_default=sa.false())
@@ -57,6 +73,11 @@ class Establishment(Names, Record, Base):
         ),
         sa.CheckConstraint("custom_domain = lower(custom_domain)"),
         sa.CheckConstraint("subscription_tier IN ('starter','practice','hospital')"),
+        translation_locales(),
+        sa.CheckConstraint(
+            "registration_issued_on IS NULL OR (registration_status <> 'applied' "
+            "AND registration_issued_on <= registration_valid_until)"
+        ),
         sa.CheckConstraint(
             "(registration_status = 'applied' AND certificate_file_url IS NULL "
             "AND registration_valid_until IS NULL) OR "
@@ -85,7 +106,7 @@ class User(Record, Base):
     )
 
 
-class Practitioner(Owned, Base):
+class Practitioner(Localized, Owned, Base):
     __tablename__ = "practitioners"
     full_name: Mapped[str]
     qualifications: Mapped[str]
@@ -99,6 +120,7 @@ class Practitioner(Owned, Base):
         sa.UniqueConstraint("establishment_id", "council_name", "council_reg_number"),
         sa.Index("ix_doctor_order", "establishment_id", "display_order"),
         sa.CheckConstraint("jsonb_typeof(consultation_timings) = 'array' AND display_order >= 0"),
+        translation_locales(),
     )
 
 
@@ -236,3 +258,6 @@ class AuditLog(Record, Base):
     action: Mapped[str]
     entity: Mapped[str]
     entity_id: Mapped[UUID]
+
+
+from .appointments import Appointment as Appointment  # noqa: E402

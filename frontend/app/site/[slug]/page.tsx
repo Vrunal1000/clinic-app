@@ -4,22 +4,23 @@ import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { ApiError, resolveSite, type Storefront } from "../../../lib/api";
 import { copy } from "../../../lib/copy";
-import { hostname } from "../../../lib/middleware";
+import { siteContext } from "../../../lib/middleware";
 import { displayDate, isDemo, language, languages, languageUrl, type Language, type Query } from "../../../lib/storefront";
 import { Brand, ClinicArt } from "../../brand";
+import { AppointmentForm } from "./appointment-form";
 import { Rates } from "./rates";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Query> };
 
 const readSite = cache(async (slug: string) => {
   const requestHeaders = await headers();
-  const host = hostname(requestHeaders.get("host"));
-  if (!host || host !== requestHeaders.get("x-clinic-host")) notFound();
+  const ctx = siteContext(requestHeaders, slug);
+  if (!ctx) notFound();
   const lang = language(requestHeaders.get("x-clinic-lang"));
   try {
-    const site = await resolveSite(host, slug);
+    const site = await resolveSite(ctx.host, slug);
     const name = site.establishment[`name_${lang}`] || site.establishment.name_en;
-    return { site, lang, name };
+    return { site, lang, name, basePath: ctx.basePath };
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) notFound();
     // The resolver may go down after the proxy preflight. Return a real 503 on retry.
@@ -112,7 +113,7 @@ function Contact({ site, lang }: { site: Storefront; lang: Language }) {
 }
 
 export default async function ClinicPage({ params, searchParams }: Props) {
-  const { site, lang, name } = await readSite((await params).slug);
+  const { site, lang, name, basePath } = await readSite((await params).slug);
   const query = await searchParams;
   const t = copy[lang];
   const clinic = site.establishment;
@@ -125,11 +126,12 @@ export default async function ClinicPage({ params, searchParams }: Props) {
         <nav aria-label={t.navigation}>
           <a href="#rates">{t.rates}</a>
           <a href="#doctors">{t.doctors}</a>
+          <a href="#appointments">{t.appointments}</a>
           <a href="#contact">{t.contact}</a>
         </nav>
         <nav className="languages" aria-label={t.language}>
           {(Object.keys(languages) as Language[]).map((key) => (
-            <a key={key} lang={key} hrefLang={key} href={languageUrl(query, key)} aria-current={key === lang ? "page" : undefined}>
+            <a key={key} lang={key} hrefLang={key} href={languageUrl(query, key, basePath)} aria-current={key === lang ? "page" : undefined}>
               {languages[key]}
             </a>
           ))}
@@ -162,6 +164,7 @@ export default async function ClinicPage({ params, searchParams }: Props) {
           </section>
           <Doctors list={site.practitioners} lang={lang} />
         </div>
+        <AppointmentForm lang={lang} basePath={basePath} whatsapp={clinic.whatsapp} phone={clinic.phone} />
         <Contact site={site} lang={lang} />
       </main>
       <footer><Brand lang={lang} /><a href="#top" className="text-link">{t.back} <ArrowUp size={16} /></a></footer>

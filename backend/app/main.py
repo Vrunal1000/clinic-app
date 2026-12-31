@@ -11,7 +11,16 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from starlette.exceptions import HTTPException
 
-from app.api.v1 import ai, auth, establishments, practitioners, public, tariffs
+from app.api.v1 import (
+    ai,
+    appointments,
+    auth,
+    documents,
+    establishments,
+    practitioners,
+    public,
+    tariffs,
+)
 from app.core.config import settings
 from app.db.session import Db
 
@@ -74,7 +83,7 @@ def create_app(database_url: str = settings.database_url) -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[settings.staff_origin],
-        allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
     )
 
@@ -132,9 +141,10 @@ def create_app(database_url: str = settings.database_url) -> FastAPI:
         return {"status": "ready"}
 
     app.include_router(public.router, prefix="/api/v1", responses=errors(404, 422, 503))
-    app.include_router(
-        ai.router, prefix="/api/v1", responses=errors(401, 403, 404, 409, 422, 429, 503)
-    )
+    for module in (ai, appointments, documents):
+        app.include_router(
+            module.router, prefix="/api/v1", responses=errors(401, 403, 404, 409, 422, 429, 503)
+        )
     app.include_router(auth.router, prefix="/api/v1", responses=errors(401, 403, 422, 429, 503))
     for module in (establishments, practitioners, tariffs):
         app.include_router(

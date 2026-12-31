@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import text
 
+from app.api.v1.documents import certificate_type
 from app.core.config import settings
 from app.db.session import Db
 from app.schemas import Storefront
@@ -25,9 +26,11 @@ async def lookup(db, host, query):
 
 @router.get("/resolve")
 async def resolve(host: Host, db: Db) -> Storefront:
-    return Storefront.model_validate(
+    site = Storefront.model_validate(
         await lookup(db, host, "SELECT clinic.storefront(:host,:root)")
     )
+    site.establishment.certificate_type = await certificate_type(db, host)
+    return site
 
 
 @router.get("/slug")
