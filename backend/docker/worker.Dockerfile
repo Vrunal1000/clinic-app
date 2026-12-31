@@ -19,9 +19,9 @@ ENV XDG_CACHE_HOME=/tmp/cache
 
 FROM runtime AS poster-tests
 RUN uv sync --locked --no-install-project
-COPY backend/tests/test_poster.py ./tests/
+COPY backend/tests/test_poster.py backend/tests/test_patient_pdf.py ./tests/
 USER 65534:65534
-RUN python -m pytest -q tests/test_poster.py -p no:cacheprovider
+RUN python -m pytest -q tests/test_poster.py tests/test_patient_pdf.py -p no:cacheprovider
 
 FROM runtime AS worker
 USER 65534:65534

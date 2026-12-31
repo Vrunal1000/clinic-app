@@ -3,6 +3,7 @@ from uuid import uuid4, uuid5
 
 import asyncpg
 import pytest
+import pytest_asyncio
 from pydantic import ValidationError
 
 from app.core.security import token_for
@@ -65,7 +66,7 @@ def test_registration_issue_date_must_match_registration():
         )
 
 
-@pytest.fixture(scope="module")
+@pytest_asyncio.fixture(scope="module", loop_scope="module")
 async def seeded(database):
     await seed(database[1], "Test!" + uuid4().hex)
 

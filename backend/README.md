@@ -10,6 +10,8 @@ Start Docker Desktop and install `uv`, Python 3.12+ and Node 24. From the reposi
 
 ```powershell
 docker compose up -d --wait
+# Existing volumes only: bootstrap the restricted print login once, before Alembic.
+docker compose exec -T db psql -U clinic_migrator -d clinic -f /docker-entrypoint-initdb.d/02-print-role.sql
 cd backend
 uv sync --locked
 uv run alembic upgrade head
@@ -50,8 +52,9 @@ Compose initialization only runs on a fresh volume. `docker compose down` preser
   before Next.js; FastAPI sees a shared frontend peer, not individual browsers.
 - A platform superadmin provisions an establishment with its first owner via
   `POST /api/v1/establishments`, manages tier and activation, and cannot use clinic
-  data routes. Owner and staff accounts belong to exactly one clinic. Staff have read
-  access. Owners edit the profile and practitioners. Owners and `clinic_admin` accounts
+  data routes. Owner and staff accounts belong to exactly one clinic. Staff can
+  manage appointments and use eligible billing workflows. Owners edit the profile
+  and practitioners. Owners and `clinic_admin` accounts
   manage draft rates, imports, publication and posters. `DELETE` archives.
   Lists accept `limit` and UUID `cursor`, and return `items` and `next_cursor`.
 - To activate a custom domain, set `custom_domain`, read the owner's
@@ -64,8 +67,52 @@ Compose initialization only runs on a fresh volume. `docker compose down` preser
   strings for `*_inr` on the wire. Published standard rate is the hard cap. Optional
   bounds are staff metadata. A cancelled invoice has at most one replacement, including
   drafts. For a subsequent correction, cancel and replace the latest invoice in that chain.
-  The bill tables are a foundation, not a billing API:
-  unlisted charges and consent overrides are disabled pending a full estimate workflow.
+
+## Bills, estimates and patient PDFs
+
+Apply Alembic through `010_patient_print` **before** starting the updated API and
+worker. Rebuild the `tariffs` Compose profile as below. Sign in on the staff host
+and open `/dashboard/billing`. Practice and Hospital clinics need published rates.
+Staff, clinic admins and owners can issue estimates and invoices. Only admins and
+owners can cancel or reissue. A Starter plan returns 402.
+
+- Use `/api/v1/billing/rates` for published IDs; `/tariff-items` is the draft.
+  Prices are integer paise. Create drafts under `/api/v1/estimates` or
+  `/api/v1/bills`, then add or remove `/lines`. Send the reviewed record's
+  `revision` UUID as `X-Draft-Revision` on `/issue` or `/finalize`. For
+  finalization also send a fresh UUID `Idempotency-Key` and reuse it on retries
+  of that exact request. On 409 reload the record and review it before proceeding.
+- Record a signed decision at `/estimates/{id}/decision`. This records who
+  decided, their relationship, method and timestamp; it does **not** capture
+  a signature image. Keep the signed original. Only consented lines for the same
+  patient name and phone and tariff version can be used for additional charges.
+  Check the estimate number, especially for namesakes. Finalized quantities count
+  across invoices. A cancellation releases the allocation. An emergency requires
+  a printed reason. Neither path overrides a matching listed price.
+- `/bills/{id}/cancel` requires a reason. `/reissue` creates an empty linked draft
+  at current prices. If a replacement draft is superseded, explicitly reissuing
+  from the original restarts that draft without its old charges. Issued documents
+  retain their original clinic details; legacy invoices without a snapshot remain
+  readable but cannot be reprinted.
+- `POST /api/v1/documents` accepts `kind` (`bill` or `estimate`), `record_id`
+  and `format` (`a4` or `thermal`, 80 mm). Poll and download as for posters
+  below. Only finalized invoices and issued or decided estimates are printable.
+  Cancellation or recording a decision invalidates previously generated copies.
+  Existing files already downloaded to staff devices cannot be revoked.
+
+For production, provision a separate `clinic_print` LOGIN before migration 010
+with no memberships, elevated privileges, or direct table grants. Set
+`PATIENT_PRINT_DATABASE_URL` **only on the worker**, pointing to that login on
+the same database. The API keeps `clinic_runtime`. Compose initializes the
+local login using `CLINIC_PRINT_PASSWORD`; set it consistently when overriding.
+Do not use local defaults outside development. Use private encrypted regional
+storage, redact query strings and never log billing bodies. Patient jobs are
+reused for one hour, with five minutes for outstanding download tickets. The
+worker sweeps `patient-print/` objects older than two hours every 15 minutes.
+Configure a separate short storage lifecycle backstop for that prefix and
+monitor failed jobs and purge failures. These are temporary print copies, not
+the authoritative financial records. Migration 009 refuses a lossy downgrade
+once patient history exists; back up and test recovery before rollout.
 
 ## Tariff onboarding
 
@@ -101,7 +148,7 @@ quality or residency checks fail; publish a corrected draft to supersede bad rat
 
 ## Private clinic posters
 
-Apply Alembic through `008_poster_jobs` before starting the updated API and worker.
+Poster support starts at `008_poster_jobs`; run all migrations for the current worker.
 Use the same private storage, fonts and Linux worker as tariff onboarding above.
 The existing automatic A4 publication and public rate card do not depend on this queue.
 
@@ -142,7 +189,10 @@ uv run pytest -q -s tests/browser_stack.py
 
 The browser harness seeds a disposable local database, uses memory storage and runs
 Playwright on port 3187 (override `E2E_PORT`). On Windows without Pango, run
-`docker build --target poster-tests -f backend/docker/worker.Dockerfile .` from the root.
+`docker build --target poster-tests -t clinic-print-test -f backend/docker/worker.Dockerfile .`
+from the root and set `$env:E2E_PRINT_DOCKER='1'` before the browser test. This
+runs the real renderer offline in Linux. Set `$env:E2E_BILLING_ONLY='1'` to run
+only the estimate, consent, bill, PDF, cancellation and reissue journey.
 
 Tests create a randomly named local database, upgrade/downgrade/upgrade, exercise real
 RLS as `clinic_runtime`, then drop only that test database. If overriding the default

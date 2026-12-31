@@ -14,7 +14,7 @@ from app.services import storage
 from app.services.certificate_preview import content_type
 
 _decoders = BoundedSemaphore(2)
-MAX_POSTER = 32 * 1024**2
+MAX_PRINT = 32 * 1024**2
 log = logging.getLogger(__name__)
 
 
@@ -86,8 +86,12 @@ def poster_key(tenant: UUID, document: UUID, artifact: UUID) -> str:
     return f"posters/private/{tenant}/{document}/{artifact}.pdf"
 
 
+def patient_key(tenant: UUID, document: UUID, artifact: UUID) -> str:
+    return f"patient-print/{tenant}/{document}/{artifact}.pdf"
+
+
 def read_document(key: str, mime: str) -> bytes:
-    limit = MAX_POSTER if key.startswith("posters/") else storage.MAX_UPLOAD
+    limit = MAX_PRINT if key.startswith(("posters/", "patient-print/")) else storage.MAX_UPLOAD
     body = storage.client().get_object(Bucket=settings.tariff_bucket, Key=key)["Body"]
     try:
         data = body.read(limit + 1)

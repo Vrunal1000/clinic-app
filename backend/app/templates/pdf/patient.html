@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+{% set title = "Written estimate" if estimate else "Itemised bill" %}
+<title>{{ title }}</title>
+<style>
+  @font-face {
+    font-family: PatientLatin;
+    src: url("data:font/woff2;base64,{{ latin }}") format("woff2");
+  }
+  @font-face {
+    font-family: PatientDevanagari;
+    src: url("data:font/woff2;base64,{{ devanagari }}") format("woff2");
+  }
+  @page {
+    {% if thermal %}
+    size: 80mm 500mm;
+    margin: 4mm 4mm {{ footer_mm }}mm;
+    font: 8pt PatientLatin, PatientDevanagari;
+    {% else %}
+    size: A4 portrait;
+    margin: 14mm 15mm 18mm;
+    font: 9pt PatientLatin, PatientDevanagari;
+    {% endif %}
+    @bottom-left { content: "{{ title }} {{ source.number }}"; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); }
+  }
+  html { font: {{ "9pt" if thermal else "11pt" }}/1.4 PatientLatin, PatientDevanagari; }
+  body { margin: 0; overflow-wrap: anywhere; }
+  header { padding-bottom: .6rem; border-bottom: 1.4pt solid; }
+  .clinic { font-size: 1.45rem; font-weight: bold; }
+  .contact, .date, .note { font-size: .92rem; }
+  .heading { font-size: 1.22rem; font-weight: bold; margin-top: .6rem; }
+  .patient { margin: .65rem 0 .9rem; }
+  .note { margin-top: .25rem; }
+  .summary, .consent, .decision { break-inside: avoid; }
+  .total { border-top: 1.2pt solid; text-align: right; padding: .5rem 0;
+           font-size: 1.15rem; font-weight: bold; }
+  .consent, .decision { margin-top: 1rem; border-top: .8pt solid; }
+  .consent p { margin: .6rem 0; }
+  .field { border-bottom: .6pt solid; padding: .8rem 0 .3rem; }
+  {% if thermal %}
+  header { text-align: center; }
+  .charge { padding: .48rem 0; border-top: .6pt dashed; break-inside: avoid; }
+  .math { text-align: right; }
+  .math strong, .total span { display: inline-block; }
+  {% else %}
+  body { color: #192d30; }
+  .clinic, .heading, .total { color: #075950; }
+  table { border-collapse: collapse; table-layout: fixed; width: 100%; }
+  thead { display: table-header-group; border-bottom: 1pt solid #43736f; background: #e3efed; }
+  tbody { break-inside: avoid; border-bottom: .5pt solid #b4c8c6; }
+  td, th { vertical-align: top; text-align: right; padding: .55rem .35rem; }
+  td:first-child, th:first-child { text-align: left; }
+  td[colspan] { padding-top: 0; }
+  .field { padding-top: 1.3rem; }
+  {% endif %}
+</style>
+{% macro note(line) %}
+  {% if not estimate and line.kind == "additional" %}
+    <div class="note">Additional charge, consented estimate</div>
+  {% elif not estimate and line.kind == "emergency" %}
+    <div class="note"><strong>Emergency:</strong> {{ line.emergency_reason }}</div>
+  {% endif %}
+{% endmacro %}
+<header>
+  <div class="clinic">{{ source.clinic.name_en }}</div>
+  <div class="contact">
+    {% if source.clinic.address %}<div>{{ source.clinic.address }}</div>{% endif %}
+    {% if source.clinic.phone %}Phone: {{ source.clinic.phone }}{% endif %}
+    {% if source.clinic.registration_number %}
+      {% if source.clinic.phone %} · {% endif %}Registration: {{ source.clinic.registration_number }}
+    {% endif %}
+  </div>
+</header>
+<div class="heading">{{ title }} {{ source.number }}</div>
+<div class="date">{{ issued }} · Tariff Version {{ source.version }}</div>
+<div class="patient">
+  <strong>Patient:</strong> {{ source.patient_name }}
+  {% if source.patient_phone %} · {{ source.patient_phone }}{% endif %}
+  {% if estimate %}<div><strong>Reason:</strong> {{ source.reason }}</div>{% endif %}
+</div>
+{% if thermal %}
+  {% for line in charges %}
+  <div class="charge" id="charge-{{ loop.index }}">
+    {{ line.description }}
+    {{ note(line) }}
+    <div class="math">{{ line.quantity }} × {{ line.rate }} = <strong>{{ line.amount }}</strong></div>
+  </div>
+  {% endfor %}
+{% else %}
+  <table>
+    <colgroup><col><col style="width: 10%"><col style="width: 21%"><col style="width: 25%"></colgroup>
+    <thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead>
+    {% for line in charges %}
+    <tbody>
+      <tr>
+        <td>{{ line.description }}</td>
+        <td>{{ line.quantity }}</td>
+        <td>{{ line.rate }}</td>
+        <td><strong>{{ line.amount }}</strong></td>
+      </tr>
+      {% if not estimate and line.kind != "tariff" %}
+      <tr><td colspan="4">{{ note(line) }}</td></tr>
+      {% endif %}
+    </tbody>
+    {% endfor %}
+  </table>
+{% endif %}
+<div class="summary" id="summary">
+  <div class="total">{{ "Estimated total" if estimate else "Total" }}: <span>{{ total }}</span></div>
+  {% if not estimate %}
+    <div class="note">Listed services are charged at or below displayed rates.</div>
+  {% endif %}
+</div>
+{% if decision %}
+  <section class="decision">
+    <div class="heading">Decision: {{ source.status|capitalize }}</div>
+    <div>{{ decision.name }} · {{ decision.relation }}</div>
+    <div>{{ decision.method }} · {{ decision.date }}</div>
+  </section>
+{% elif estimate %}
+  <section class="consent">
+    <div class="heading">Consent for additional charges</div>
+    <p>I have been told why these additional charges are needed and their estimated cost. I agree / do not agree.</p>
+    <p lang="mr">हे अतिरिक्त शुल्क का आवश्यक आहे आणि त्याचा अंदाजे खर्च मला सांगण्यात आला आहे. मी सहमत आहे / नाही.</p>
+    <p lang="hi">मुझे बताया गया है कि यह अतिरिक्त शुल्क क्यों आवश्यक है और इसका अनुमानित खर्च कितना है। मैं सहमत हूँ / नहीं हूँ।</p>
+    <div class="field">Name and relationship:</div>
+    <div class="field">Signature:</div>
+    <div class="field">Date:</div>
+  </section>
+{% endif %}
+{% if thermal %}<div id="receipt-end"></div>{% endif %}
+</html>

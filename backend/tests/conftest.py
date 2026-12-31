@@ -48,6 +48,14 @@ def database():
         asyncio.run(execute(f"DROP DATABASE {name} WITH (FORCE)"))
 
 
+@pytest.fixture(scope="session")
+def print_database(database):
+    runtime = make_url(database[0])
+    return runtime.set(
+        username="clinic_print", password=os.getenv("CLINIC_PRINT_PASSWORD", "local_print_only")
+    ).render_as_string(False)
+
+
 @pytest.fixture
 async def client(database):
     from app.main import create_app

@@ -7,11 +7,13 @@ services:
       POSTGRES_DB: clinic
       POSTGRES_PASSWORD: ${CLINIC_MIGRATOR_PASSWORD:-local_migrator_only}
       CLINIC_RUNTIME_PASSWORD: ${CLINIC_RUNTIME_PASSWORD:-local_runtime_only}
+      CLINIC_PRINT_PASSWORD: ${CLINIC_PRINT_PASSWORD:-local_print_only}
     ports:
       - "127.0.0.1:${CLINIC_DB_PORT:-5433}:5432"
     volumes:
       - standalone_postgres:/var/lib/postgresql/data
       - ./backend/docker/init.sql:/docker-entrypoint-initdb.d/01-role.sql:ro
+      - ./backend/docker/print-role.sql:/docker-entrypoint-initdb.d/02-print-role.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U clinic_migrator -d clinic"]
       interval: 3s
@@ -38,6 +40,7 @@ services:
         condition: service_started
     environment:
       DATABASE_URL: postgresql+asyncpg://clinic_runtime:${CLINIC_RUNTIME_PASSWORD:-local_runtime_only}@db:5432/clinic
+      PATIENT_PRINT_DATABASE_URL: postgresql+asyncpg://clinic_print:${CLINIC_PRINT_PASSWORD:-local_print_only}@db:5432/clinic
       TARIFF_LOCAL_ENDPOINT: http://storage:9000
       TARIFF_AI_ENABLED: ${TARIFF_AI_ENABLED:-false}
       TARIFF_AI_INDIA_VERIFIED: ${TARIFF_AI_INDIA_VERIFIED:-false}

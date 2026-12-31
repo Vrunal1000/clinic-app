@@ -51,12 +51,16 @@ def client():
 
 
 def put(key: str, data: bytes, mime: str = "application/octet-stream"):
+    encryption = {}
+    if settings.environment == "production" and key.startswith("patient-print/"):
+        encryption = {"ServerSideEncryption": "AES256"}
     client().put_object(
         Bucket=settings.tariff_bucket,
         Key=key,
         Body=data,
         ContentType=mime,
         CacheControl="private, no-store",
+        **encryption,
     )
 
 
@@ -76,6 +80,7 @@ def get(key: str) -> bytes:
 def purge():
     """Include abandoned object writes, even if the corresponding SQL transaction rolled back."""
     s3 = client()
+    _purge_prefix(s3, "patient-print/", datetime.now(UTC) - timedelta(hours=2))
     cutoff = datetime.now(UTC) - timedelta(days=7)
     # Never expire the separately managed current public rate card.
     for prefix in ("imports/", "posters/private/"):
